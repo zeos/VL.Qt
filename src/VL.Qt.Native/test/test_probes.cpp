@@ -29,6 +29,8 @@
 #ifdef Q_OS_MACOS
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
+#include <objc/message.h>
+#include <objc/runtime.h>
 #endif
 #ifdef Q_OS_LINUX
 #include <QtGui/QGuiApplication>
@@ -94,6 +96,45 @@ bool glxCoversWindow(QOpenGLContext* ctx, QQuickWindow* window)
 }
 #endif
 
+#ifdef Q_OS_MACOS
+// TODO: diagnosis of the screen-sized windows after FullscreenTest on macOS; remove once the cause is fixed.
+// Qt and AppKit state of a window at its first grab: window states, geometry, and the NSWindow's style mask
+// (NSWindowStyleMaskFullScreen = 1 << 14), frame, collection behavior, tabbing mode and tab count.
+void logMacWindowOnce(QQuickWindow* window)
+{
+    if (window->property("vlqtGrabLogged").toBool())
+        return;
+    window->setProperty("vlqtGrabLogged", true);
+    struct Rect { double x, y, w, h; };
+    using IdFn = id (*)(id, SEL);
+    using UIntFn = unsigned long (*)(id, SEL);
+    using LongFn = long (*)(id, SEL);
+    using RectFn = Rect (*)(id, SEL);
+    using BoolFn = signed char (*)(id, SEL);
+    id view = reinterpret_cast<id>(window->winId());
+    id ns = view ? reinterpret_cast<IdFn>(objc_msgSend)(view, sel_registerName("window")) : nullptr;
+    const QRect g = window->geometry(), f = window->frameGeometry();
+    QString native = QStringLiteral("no NSWindow");
+    if (ns) {
+        const unsigned long mask = reinterpret_cast<UIntFn>(objc_msgSend)(ns, sel_registerName("styleMask"));
+        const Rect r = reinterpret_cast<RectFn>(objc_msgSend)(ns, sel_registerName("frame"));
+        const unsigned long behavior = reinterpret_cast<UIntFn>(objc_msgSend)(ns, sel_registerName("collectionBehavior"));
+        const long tabbing = reinterpret_cast<LongFn>(objc_msgSend)(ns, sel_registerName("tabbingMode"));
+        id tabs = reinterpret_cast<IdFn>(objc_msgSend)(ns, sel_registerName("tabbedWindows"));
+        const unsigned long tabCount = tabs ? reinterpret_cast<UIntFn>(objc_msgSend)(tabs, sel_registerName("count")) : 0;
+        const signed char autoTabs = reinterpret_cast<BoolFn>(objc_msgSend)(
+            reinterpret_cast<id>(objc_getClass("NSWindow")), sel_registerName("allowsAutomaticWindowTabbing"));
+        native = QStringLiteral("NSWindow styleMask 0x%1 (fullscreen %2), frame %3,%4 %5 x %6, collectionBehavior 0x%7, "
+                                "tabbingMode %8, tabbedWindows %9, allowsAutomaticWindowTabbing %10")
+                     .arg(mask, 0, 16).arg((mask & (1ul << 14)) ? 1 : 0)
+                     .arg(r.x).arg(r.y).arg(r.w).arg(r.h).arg(behavior, 0, 16).arg(tabbing).arg(tabCount).arg(int(autoTabs));
+    }
+    qCWarning(lcGrab, "first grab of \"%s\": states 0x%x, visibility %d, geometry %d,%d %d x %d, frame %d,%d %d x %d, %s",
+        qPrintable(window->title()), unsigned(window->windowStates().toInt()), int(window->visibility()), g.x(), g.y(),
+        g.width(), g.height(), f.x(), f.y(), f.width(), f.height(), qPrintable(native));
+}
+#endif
+
 } // namespace
 
 extern "C" {
@@ -105,6 +146,9 @@ VLQT_API int vlqt_test_window_grab(vlqt_scene* p, const char* pngPath)
         QImage img;
 #ifdef Q_OS_LINUX
         QOpenGLContext* glx = refreshOffscreenGlx(window);
+#endif
+#ifdef Q_OS_MACOS
+        logMacWindowOnce(window);
 #endif
         const auto grab = [&] {
             // The frame of grabWindow ends without afterFrameEnd (QSGGuiThreadRenderLoop::grab).
