@@ -1,5 +1,6 @@
 #include "window/window_filters.h"
 #include "window/scene_handle.h"
+#include "window/window.h"
 #include "protocol.h"
 #include "vlqt.h"
 
@@ -31,6 +32,13 @@ bool FullscreenKeys::eventFilter(QObject* o, QEvent* e)
             return true;
         }
     }
+    return QObject::eventFilter(o, e);
+}
+
+bool FullscreenSync::eventFilter(QObject* o, QEvent* e)
+{
+    if (e->type() == QEvent::WindowStateChange)
+        fullscreenStateChanged(asSceneHandle(m_window));
     return QObject::eventFilter(o, e);
 }
 

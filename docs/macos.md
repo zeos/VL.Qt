@@ -35,12 +35,14 @@ The release package does not contain `osx-arm64` yet. Build it on a Mac: [macOS 
 - **Main thread.** AppKit works only on the main thread of the process. A console export runs vvvv's main loop there,
   so QtNative creates Qt on it. QtNative logs an error when it starts on another thread with the cocoa platform.
 - **Paths** are compared case-insensitively, as APFS does by default.
+- **Fullscreen** moves the window into a Space of its own, with an animation of about a second. A change of the
+  `Fullscreen` pin during that animation waits for its end, so a quick on and off ends in the state the pin has last.
 - **Keyboard focus.** The built-in Button, CheckBox, Switch and Slider take the focus on a click as on Windows, unlike native Mac controls. Controls in your own QML files keep the macOS default (focus by Tab only).
 
 ## Open points
 
 - First run of an exported patch on a Mac (window, input, Retina scale).
-- Window pins: fullscreen (Spaces), borderless, positions near the menu bar.
+- Window pins: borderless, positions near the menu bar; closing a window while it is fullscreen.
 - Live window resize: Cocoa runs a nested run loop while a window is dragged, so frames may stall.
 - Cmd+Q in an export that something else keeps alive.
 - `osx-arm64` in `build.yml` and in the package.

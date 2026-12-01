@@ -47,23 +47,22 @@ public static class FullscreenTest
     {
         var clear = new Color4(0, 0, 0, 1);
         var clock = Stopwatch.StartNew();
-        // TODO: check whether this is the cause. macOS animates leaving fullscreen (about a second) after Qt already
-        // reports the normal state; a window destroyed during it left later test windows in fullscreen on a Mac.
-        void MacExitAnimation()
-        {
-            if (OperatingSystem.IsMacOS())
-                s.PumpUntil(() => false, 1.5);
-        }
+        // macOS animates entering and leaving a fullscreen Space (about a second); the size changes at the start and the
+        // state at the end, so a geometry counts as settled there only after it held for 1.2 s.
+        var settleTime = TimeSpan.FromSeconds(OperatingSystem.IsMacOS() ? 1.2 : 0);
         WindowGeometry? Settle(WindowScene r, string title)
         {
             WindowGeometry? last = null;
-            for (int i = 0, stable = 0; i < 200 && stable < 5; i++)
+            var held = Stopwatch.StartNew();
+            for (int i = 0, stable = 0; i < 300 && (stable < 5 || held.Elapsed < settleTime); i++)
             {
                 r.Update(null, Space.DIPTopLeft, clear, true, true, title);
                 r.ApplyCommands();
                 s.Pump(2);
                 r.AfterEvents();
                 stable = i >= 3 && Equals(r.Geometry, last) ? stable + 1 : 0;
+                if (stable == 0)
+                    held.Restart();
                 last = r.Geometry;
                 if (stable > 0) System.Threading.Thread.Sleep(20);
             }
@@ -116,7 +115,6 @@ public static class FullscreenTest
             bool wrote = saver.TryTake(clock.Elapsed, out var w2);
             s.Check(!wrote || SameSize(w2, bounds), $"{label}: Bounds after the round trip: size unchanged ({(wrote ? w2.ToString() : "nothing written")})");
             s.CheckPosition(!wrote || Close(w2, bounds), $"{label}: Bounds after the round trip unchanged ({(wrote ? w2.ToString() : "nothing written")})");
-            MacExitAnimation();
             r.Dispose();
             s.Pump(2);
         }
@@ -170,7 +168,6 @@ public static class FullscreenTest
             g = Settle(r, title);
             s.Check(g is { } o && !o.IsFullscreen && SameSize(o.Bounds, b3), $"apply bounds: leaving fullscreen takes the bounds ({g?.Bounds} vs {b3})");
             s.CheckPosition(g is { } o2 && Close(o2.Bounds, b3), $"apply bounds: leaving fullscreen takes position + size ({g?.Bounds} vs {b3})");
-            MacExitAnimation();
             r.Dispose();
             s.Pump(2);
         }

@@ -72,6 +72,14 @@ void endFramesLikePresent(QQuickWindow&)
 {
 }
 
+// AppKit moves a fullscreen window into its own Space with an animation of about a second. Qt compares a new state
+// with the native one, which changes only at the end: a request to leave during the animation into it is lost, and
+// the window stays in the fullscreen Space (also after it is destroyed, where later windows open in it).
+bool fullscreenAnimated()
+{
+    return true;
+}
+
 // libc environ (getenv): set before the process starts.
 bool testSyntheticInputOnly()
 {
