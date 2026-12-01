@@ -49,6 +49,8 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.*" />
     <PackageReference Include="NUnit" Version="4.*" />
     <PackageReference Include="NUnit3TestAdapter" Version="5.*" />
+    <!-- Program.Main with --nunit: the run with Qt on the main thread (macOS, tools/test-mac.sh). -->
+    <PackageReference Include="NUnitLite" Version="4.*" />
   </ItemGroup>
 
   <!-- The library as it ships; its package references are compile-only, the real assemblies come from here. -->

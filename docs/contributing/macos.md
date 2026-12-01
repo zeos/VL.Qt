@@ -25,15 +25,30 @@ each one a single `@loader_path` LC_RPATH and signs it ad hoc. `--clean` removes
 
 - **Unit tests** (`dotnet test src/VL.Qt.Tests`) run as on the other platforms, the native-backed ones against
   `runtimes/osx-arm64/native`.
-- **SmokeTest under `dotnet test`** does not run yet: the test host calls Qt from a worker thread, where AppKit refuses
-  windows, and Qt's offscreen platform has no Metal swap chain (the first window grab crashes in `QRhi::beginFrame`).
-- **SmokeTest helper mode** starts Qt on the main thread with the cocoa platform, as an exported app does:
-  `QT_QPA_PLATFORM=cocoa dotnet VL.Qt.SmokeTest.dll --scenario reference-scenes` in the SmokeTest output folder. Only the
-  scenarios listed in `Framework/OwnProcess.cs` run there.
+- **SmokeTest**: `tools/test-mac.sh` runs it through its own executable, `VL.Qt.SmokeTest --nunit` (NUnitLite), so Qt
+  lives on the main thread of the process and NUnit runs on another thread (`QtHost.RunTestsWithQtOnMainThread`).
+  `dotnet test` cannot do that: its test host calls Qt from a worker thread, where AppKit refuses windows. The default
+  platform is cocoa: the test windows open on the desktop for a moment, so the Mac needs a logged-in session.
+- **Helper mode** (`QT_QPA_PLATFORM=cocoa dotnet VL.Qt.SmokeTest.dll --scenario reference-scenes`) runs the scenarios
+  of `Framework/OwnProcess.cs` on the main thread, as on the other platforms.
+- **Pixel compares** against the references run on WARP (Windows only) and are SKIP on the Mac.
 
 ## Known problems
 
 | Problem | Cause | Workaround |
 |---|---|---|
-| `dotnet test` of the SmokeTest crashes in the first grab | offscreen platform without a Metal swap chain; cocoa needs the main thread | helper mode with cocoa (above); a main-thread runner for all scenarios is open |
+| The SmokeTest on Qt's offscreen platform crashes in the first grab (`QRhi::beginFrame`, Metal) | the offscreen platform has no Metal swap chain | cocoa (the default of `test-mac.sh`) |
 | `qmlimportscanner` prints `deploy.qml:7: Expected token 'numeric literal'` | `qml/deploy.qml` has imports and no root object | none needed: the scan result is complete |
+
+## Lessons from VL.Skia.Renderer.CrossPlatform
+
+The Skia renderer runs on macOS in vvvv exports already; what it had to solve, and where VL.Qt stands:
+
+| Topic | Skia port | VL.Qt |
+|---|---|---|
+| Main thread | AppKit on the export's main thread, pumped per frame | the same: QtNative starts Qt on vvvv's main thread, `vlqt_app_process_events_for` pumps it |
+| Live resize, moving a window, menus | AppKit runs its own loop until the mouse is released; frames keep running through a CFRunLoop timer in the common modes (`ModalLoop.cs`) | open: frames probably stall while a window is dragged; check on a Mac, then port the approach |
+| Cmd+Q | app delegate cancels `terminate:` and lets go of VL's keep-alives (`AppQuit.cs`) | open: Qt's own menu has Quit; it must reach `ExportedApp.Exit` (same keep-alive release) |
+| Export packaging | `setup.sh`, `Start <App>.command`, zip with Unix modes | ported (`VL.Qt.MacStart.targets`) |
+| Retina | backing scale factor as VL's DIP factor | Qt scales windows by the device pixel ratio itself; check pin values in DIP on a Mac |
+| Fonts | Windows fonts are missing; ship font files with the export | the same; Qt's default font on macOS is the system font |

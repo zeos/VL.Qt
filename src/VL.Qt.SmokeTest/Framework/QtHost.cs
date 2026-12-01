@@ -12,8 +12,10 @@ using VL.Qt.Interop;
 /// <summary>
 /// The one Qt application of a test run: the thread that owns it, the Qt log, the frame clock of <see cref="Pump"/>.
 /// In the test host Qt lives on a dedicated STA thread (like vvvv's main thread) and every scenario runs there through
-/// <see cref="Invoke"/>; in the helper executable (Program.Main) the main thread is the Qt thread. Qt is started on first
-/// use, so tests that need no GPU (protocol drift) never start it.
+/// <see cref="Invoke"/>; in the helper executable (Program.Main) the main thread is the Qt thread. On macOS the whole run
+/// can also go through the executable (<see cref="RunTestsWithQtOnMainThread"/>, `--nunit`): AppKit accepts windows only
+/// on the main thread of the process, so that thread serves the queue and NUnit runs on another one. Qt is started on
+/// first use, so tests that need no GPU (protocol drift) never start it.
 /// </summary>
 internal static class QtHost
 {
@@ -27,6 +29,8 @@ internal static class QtHost
     private static Thread? s_thread;
     private static double s_time;
     private static bool s_started;
+    // RunTestsWithQtOnMainThread: the queue is served by the main thread, Init runs there on first use.
+    private static bool s_mainLoop;
 
     /// <summary>Result of the first vlqt_app_init (0 = ok) and its error text.</summary>
     public static Native.Result InitResult { get; private set; } = (Native.Result)int.MinValue;
@@ -102,6 +106,28 @@ internal static class QtHost
             if (s_started)
                 return;
             s_started = true;
+            if (s_mainLoop)
+            {
+                if (IsQtThread)
+                {
+                    Init();
+                    return;
+                }
+                using var initDone = new ManualResetEventSlim();
+                s_queue!.Add(() =>
+                {
+                    try
+                    {
+                        Init();
+                    }
+                    finally
+                    {
+                        initDone.Set();
+                    }
+                });
+                initDone.Wait();
+                return;
+            }
             s_queue = new BlockingCollection<Action>();
             var ready = new ManualResetEventSlim();
             s_thread = new Thread(() =>
@@ -118,6 +144,41 @@ internal static class QtHost
             s_thread.Start();
             ready.Wait();
         }
+    }
+
+    /// <summary>
+    /// Executable with `--nunit`: the calling thread (Main) becomes the Qt thread and serves the queue of <see cref="Invoke"/>
+    /// while <paramref name="runTests"/> runs the tests on a thread of its own. Returns its result when it is done.
+    /// </summary>
+    public static int RunTestsWithQtOnMainThread(Func<int> runTests)
+    {
+        BlockingCollection<Action> queue;
+        lock (s_startLock)
+        {
+            if (s_started || s_mainLoop)
+                throw new InvalidOperationException("Qt is already started");
+            s_mainLoop = true;
+            s_queue = queue = new BlockingCollection<Action>();
+            s_thread = Thread.CurrentThread;
+        }
+        var result = -1;
+        var tests = new Thread(() =>
+        {
+            try
+            {
+                result = runTests();
+            }
+            finally
+            {
+                queue.CompleteAdding();
+            }
+        })
+        { Name = "NUnit (SmokeTest)", IsBackground = true };
+        tests.Start();
+        foreach (var work in queue.GetConsumingEnumerable())
+            work();
+        tests.Join();
+        return result;
     }
 
     /// <summary>Helper executable: the calling thread (Main, STA) becomes the Qt thread.</summary>
