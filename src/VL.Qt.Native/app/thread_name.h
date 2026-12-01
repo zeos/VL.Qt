@@ -11,7 +11,7 @@
 #ifdef Q_OS_WIN
 #include <windows.h>
 #endif
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
 #include <pthread.h>
 #endif
 
@@ -27,6 +27,8 @@ inline void setCurrentThreadName(const char* name)
     SetThreadDescription(GetCurrentThread(), wide);
 #elif defined(Q_OS_LINUX)
     pthread_setname_np(pthread_self(), name);
+#elif defined(Q_OS_MACOS)
+    pthread_setname_np(name); // macOS names only the calling thread
 #else
     (void)name;
 #endif
@@ -62,6 +64,12 @@ inline void nameGuiThreadIfUnnamed(const char* name)
         if (process[0] && std::strcmp(own, process) != 0)
             return; // someone named it
     }
+    setCurrentThreadName(name);
+#elif defined(Q_OS_MACOS)
+    // An unnamed thread has an empty name on macOS.
+    char own[64] = {};
+    if (pthread_getname_np(pthread_self(), own, sizeof own) == 0 && own[0])
+        return; // someone named it
     setCurrentThreadName(name);
 #else
     (void)name;

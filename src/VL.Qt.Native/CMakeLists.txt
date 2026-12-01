@@ -11,6 +11,13 @@ if(WIN32)
     else()
         set(_vlqt_default_rid "win-x64")
     endif()
+elseif(APPLE)
+    # macOS: the architecture the build scripts pass (CMAKE_OSX_ARCHITECTURES), else the one of the host.
+    if(CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64" OR (NOT CMAKE_OSX_ARCHITECTURES AND CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "x86_64"))
+        set(_vlqt_default_rid "osx-x64")
+    else()
+        set(_vlqt_default_rid "osx-arm64")
+    endif()
 elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
     set(_vlqt_default_rid "linux-arm64")
 else()
@@ -316,6 +323,10 @@ if(WIN32)
         test/test_device.h)
     # device.cpp: one D3D11 device per process
     target_link_libraries(vlqt PRIVATE d3d11 dxgi d3dcompiler)
+elseif(APPLE)
+    target_sources(vlqt PRIVATE
+        # platform/: Metal (Qt's default on macOS), main thread check, case-insensitive path keys, borderless, unload hook
+        platform/platform_mac.cpp)
 else()
     target_sources(vlqt PRIVATE
         # platform/: WSLg GPU default and its OpenGL check (runs vlqt-glprobe, below), display check, fallback font,
@@ -339,7 +350,19 @@ set_target_properties(vlqt PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY "${VLQT_OUT_DIR}"   # libvlqt.so
     PDB_OUTPUT_DIRECTORY "${VLQT_OUT_DIR}")
 
-if(NOT WIN32)
+if(APPLE)
+    # Export only the VLQT_API functions (vlqt.h): the exported symbols list (vlqt.exp) is the macOS counterpart of
+    # vlqt.map. Undefined symbols are an error by default in ld64 (the counterpart of --no-undefined). Qt frameworks are deployed next to the .dylib (tools/deploy-mac.sh); @loader_path finds them there.
+    set_target_properties(vlqt PROPERTIES
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON
+        BUILD_RPATH "@loader_path"
+        INSTALL_RPATH "@loader_path"
+        INSTALL_NAME_DIR "@rpath"
+        LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/vlqt.exp")
+    target_link_options(vlqt PRIVATE
+        "LINKER:-exported_symbols_list,${CMAKE_CURRENT_SOURCE_DIR}/vlqt.exp")
+elseif(NOT WIN32)
     # Export only the VLQT_API functions (vlqt.h); the version script also hides template instantiations that
     # inherit default visibility from libstdc++/Qt headers.
     set_target_properties(vlqt PROPERTIES

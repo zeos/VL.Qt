@@ -1,0 +1,96 @@
+name: macos
+
+# macOS (osx-arm64) port, first stage: builds QtNative against Qt for macOS, bundles the Qt runtime (tools/deploy-mac.sh),
+# runs the unit tests and the SmokeTest on Qt's offscreen platform. Kept apart from build.yml while the port is young;
+# it joins build.yml (and pack gets osx-arm64) once it is green.
+# On demand only (Actions > macos > Run workflow): macOS runner minutes are expensive, the port is built and tested on a
+# local Mac (docs/macos.md, Building the macOS runtime from source).
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  osx-arm64:
+    runs-on: macos-15   # Apple Silicon
+    timeout-minutes: 45
+    env:
+      QT_VERSION: '6.12.0'
+      RID: osx-arm64
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Toolchain (ninja)
+        run: command -v ninja >/dev/null || brew install ninja
+
+      - name: Cache Qt
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Qt
+          key: qt-${{ env.QT_VERSION }}-${{ env.RID }}-v1
+
+      - name: Qt (aqtinstall)
+        run: tools/setup-qt.sh --rid $RID
+
+      - name: Build QtNative
+        run: tools/build-native.sh --rid $RID
+
+      - name: Deploy Qt bundle
+        run: tools/deploy-mac.sh --rid $RID
+
+      - name: Size
+        run: |
+          d=runtimes/$RID/native
+          echo "$(find $d -type f | wc -l) files, $(du -sm $d | cut -f1) MB"
+
+      - name: Unit tests
+        env:
+          VLQT_PERF_WARN_ONLY: '1'
+        run: dotnet test src/VL.Qt.Tests -c Release --logger "console;verbosity=normal" --logger "trx;LogFileName=unit.trx" --results-directory build/test-mac
+
+      # First stage: the SmokeTest's result is reported but does not fail the job yet (scenarios written for Windows and
+      # Linux may need macOS adjustments). Offscreen: no window server needed; Qt Quick renders with Metal.
+      - name: SmokeTest (offscreen)
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: rhi
+          QSG_INFO: '1'
+          VLQT_PERF_WARN_ONLY: '1'
+          VLQT_SMOKE_SMOKEDIR: ${{ github.workspace }}/build/test-mac/smoke
+        run: |
+          mkdir -p build/test-mac/smoke
+          dotnet build src/VL.Qt.SmokeTest -c Release -v q -p:RuntimeIdentifier=$RID --artifacts-path build/dotnet-$RID
+          dll="$(find build/dotnet-$RID/bin/VL.Qt.SmokeTest -name VL.Qt.SmokeTest.dll -path '*release*' | head -1)"
+          cd "$(dirname "$dll")"
+          dotnet test VL.Qt.SmokeTest.dll --logger "trx;LogFileName=smoke.trx" --results-directory "$VLQT_SMOKE_SMOKEDIR" 2>&1 | tee "$GITHUB_WORKSPACE/build/test-mac/smoke.out"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Test logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-${{ env.RID }}-logs
+          path: build/test-mac
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # The bundle, to try on a Mac: copy it into runtimes/osx-arm64/native of a checkout.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-${{ env.RID }}
+          path: runtimes/${{ env.RID }}/native
+          if-no-files-found: error
+          retention-days: 7

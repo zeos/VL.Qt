@@ -13,6 +13,7 @@ For vvvv users. The user pages carry a contributor note only as a closing "for c
 | [help-patches.md](help-patches.md) | The help patches in `help/Qt/`, grouped by topic. |
 | [export.md](export.md) | Exporting a standalone app with vvvvc and what the export bundles. |
 | [linux.md](linux.md) | Exporting for Linux, running the result (WSL or native), fonts, building the Linux runtime from source. |
+| [macos.md](macos.md) | Work in progress: exporting for macOS (Apple Silicon), building the macOS runtime from source, open points. |
 | [coordinates.md](coordinates.md) | The `Space` pin (origin and unit of all lengths) and the layout with `Row` and `Column`. |
 | [text.md](text.md) | `Text`: the pins of one-style text and `Render Type` (`DistanceField`, `Curve`, `Native`): when to use which. |
 | [shapes.md](shapes.md) | `Line`, `Polyline` and `Polygon`: pins, geometry space, stroke and fill defaults (like Skia), dash and trim, limits (cost of changing points). |
@@ -43,6 +44,7 @@ For contributors and coding agents. The working conventions (build, tests, code 
 | [contributing/add-an-element.md](contributing/add-an-element.md) | Walkthrough: one element through protocol, element record, diff, node, QtNative item, feedback, tests and help patch. |
 | [contributing/help-patches.md](contributing/help-patches.md) | Writing help patches: the Help Browser manifest, the text scheme, renames through the mapping file. |
 | [contributing/linux.md](contributing/linux.md) | Building the Linux runtime from source, testing under WSLg, timing checks on slower machines, known problems of the tests. |
+| [contributing/macos.md](contributing/macos.md) | Building the macOS runtime from source, tests on a Mac, known problems. |
 | [contributing/debugging.md](contributing/debugging.md) | Thread stacks, dumps and Qt log rules for a hang, crash or exception in a running vvvv. |
 | [contributing/profiling.md](contributing/profiling.md) | Repeatable CPU profiling of test scenarios with Ultra. |
 

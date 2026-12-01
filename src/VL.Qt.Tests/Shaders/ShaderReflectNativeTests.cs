@@ -41,9 +41,9 @@ void main() {
         // Also used by tests that reflect real shaders (EffectTemplateShadersTests); ignores the test without a built vlqt.
         internal static void LinkNative()
         {
-            var rid = (OperatingSystem.IsWindows() ? "win-" : "linux-")
+            var rid = (OperatingSystem.IsWindows() ? "win-" : OperatingSystem.IsMacOS() ? "osx-" : "linux-")
                 + (RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64");
-            var lib = OperatingSystem.IsWindows() ? "vlqt.dll" : "libvlqt.so";
+            var lib = OperatingSystem.IsWindows() ? "vlqt.dll" : OperatingSystem.IsMacOS() ? "libvlqt.dylib" : "libvlqt.so";
             var target = Path.Combine(AppContext.BaseDirectory, "runtimes", rid, "native");
             if (File.Exists(Path.Combine(target, lib)))
                 return;

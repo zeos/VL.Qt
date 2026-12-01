@@ -1,6 +1,6 @@
-// What differs between Windows and Linux at the start of Qt, in windows and in the process: one interface, one
-// implementation per platform, platform_win.cpp (Windows) and platform_linux.cpp (Linux), selected in CMakeLists.txt.
-// The unload hook (DllMain, ELF destructor) lives in the same two files. Qt GUI thread.
+// What differs between Windows, Linux and macOS at the start of Qt, in windows and in the process: one interface, one
+// implementation per platform, platform_win.cpp (Windows), platform_linux.cpp (Linux) and platform_mac.cpp (macOS),
+// selected in CMakeLists.txt. The unload hook (DllMain, ELF/Mach-O destructor) lives in the same files. Qt GUI thread.
 #pragma once
 
 class QFileInfo;
