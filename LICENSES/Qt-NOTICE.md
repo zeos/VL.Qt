@@ -31,6 +31,15 @@ Linux platform parts from `qtbase` and `qtwayland` (`qtwayland-everywhere-src-6.
 `$ORIGIN`-relative paths so that the bundle starts without `LD_LIBRARY_PATH`. Replacing it with your own Qt build works as above
 (Qt 6.12, same architecture, same modules).
 
+## macOS
+On macOS the same Qt modules are shipped in `runtimes/osx-arm64/native/` (assembled by `tools/deploy-mac.sh`, trimmed by
+`tools/trim-mac.sh`, checked by `tools/check-licenses.sh`): each framework binary of Qt's macOS build as a flat file
+(`QtCore.framework/Versions/A/QtCore` as `QtCore`), the cocoa platform plugin and the FFmpeg libraries of Qt Multimedia.
+The changes to the files: `install_name_tool` rewrites the install names and load commands to `@rpath/<name>` and sets
+one `@loader_path`-relative LC_RPATH, `lipo` keeps only the arm64 slice, and `codesign -s -` signs each file ad hoc,
+which Apple Silicon requires after a load command changed. The code itself is unmodified. Replacing it with your own Qt
+build works as above (Qt 6.12, arm64, same modules), under the same file names.
+
 ## Third-party parts in Qt
 Qt bundles its own third-party libraries (among others libpng, FreeType, HarfBuzz, zlib, PCRE2, double-conversion, md4c).
 Their licenses: <https://doc.qt.io/qt-6/licenses-used-in-qt.html>.

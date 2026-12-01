@@ -9,6 +9,7 @@ Export a patch with the application exporter of vvvv (quad menu, Application). T
 - vvvvc exports self-contained by default (the .NET runtime is part of the export folder); `--self-contained false` makes a smaller framework-dependent export that needs the .NET 10 runtime on the target.
 - A `.props` next to the patch wins over the command-line arguments `--rid` and `--output-type` of vvvvc (see below).
 - For a Linux export (console app with a Qt-owned window, needs a `KeepAppAlive` in the patch) see [Linux](linux.md).
+- For a macOS export (Apple Silicon, the same kind of console app; work in progress) see [macOS](macos.md).
 - VL.Qt reports problems (a missing font file in `fonts/`, a Qt error, a font family that is not found) only through the vvvv logger. An exported app shows them only when it has a logging provider, so add one while testing the export (help patch `HowTo Configure logging providers`, see also [Diagnostics](diagnostics.md#logging-and-errors)).
 
 ## From the repository

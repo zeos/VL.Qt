@@ -168,6 +168,7 @@ More: [Diagnostics](docs/diagnostics.md).
 | Windows ARM64 | ✅ | CI-built on a native arm64 runner |
 | Linux x64 | ✅ | console export with a Qt-owned window (kiosk-style); tested under WSL2 with WSLg |
 | Linux ARM64 | ✅ | same as x64; tested under WSL2 with WSLg |
+| macOS ARM64 | 🚧 | work in progress: QtNative and the Qt bundle build on Apple Silicon, built on a Mac (not yet in CI or the package); see [macOS](docs/macos.md) |
 
 vvvv exports only console apps on Linux, without Stride/Skia, so VL.Qt opens its own Qt window there. A native X11 or Wayland desktop and a Raspberry Pi are not tested yet. Export, WSL setup, fonts and known problems: [Linux](docs/linux.md).
 

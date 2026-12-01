@@ -9,12 +9,12 @@ The package also ships Qt (LGPL-3.0) and FFmpeg (LGPL-2.1-or-later) as unmodifie
 If you export or redistribute an application that contains the VL.Qt runtime:
 
 - Ship the license texts from [LICENSES/](LICENSES/) (`LGPL-3.0.txt`, `GPL-3.0.txt`, `LGPL-2.1.txt`, on Linux also `ICU.txt` and `DejaVu-Fonts.txt`) and the [Qt notice](LICENSES/Qt-NOTICE.md) with your application.
-- Keep the Qt and FFmpeg DLLs (Linux: `.so`) unmodified and replaceable, so that users can swap in their own ABI-compatible build (Qt 6.12, same architecture, same modules).
+- Keep the Qt and FFmpeg DLLs (Linux: `.so`, macOS: framework binaries and `.dylib`) unmodified and replaceable, so that users can swap in their own ABI-compatible build (Qt 6.12, same architecture, same modules).
 - Point to the sources of the shipped versions: the links in the table below and in the [Qt notice](LICENSES/Qt-NOTICE.md).
 
 ## Third-party components
 
-Status: Qt 6.12.0. Checked with every Qt update (`tools/check-licenses.ps1`, on Linux `tools/check-licenses.sh`, enforce the module list).
+Status: Qt 6.12.0. Checked with every Qt update (`tools/check-licenses.ps1`, on Linux and macOS `tools/check-licenses.sh`, enforce the module list).
 
 | Component | Version | License | Linking / form | Source |
 |---|---|---|---|---|
@@ -27,6 +27,7 @@ Status: Qt 6.12.0. Checked with every Qt update (`tools/check-licenses.ps1`, on 
 | FFmpeg (`avcodec`, `avformat`, `avutil`, `swresample`, `swscale`), built and shipped by Qt | 9.0.1 | LGPL-2.1-or-later (without `--enable-gpl`/`--enable-nonfree`, checked by `check-licenses.ps1`) | dynamic (DLL), unmodified | <https://ffmpeg.org/releases/ffmpeg-9.0.1.tar.xz>, Git <https://git.ffmpeg.org/ffmpeg.git> (tag `n9.0.1`) |
 | Libraries bundled in Qt (libpng, FreeType, HarfBuzz, zlib, PCRE2, …) | see Qt | permissive (BSD/MIT/FTL/zlib) | contained in the Qt DLLs | <https://doc.qt.io/qt-6/licenses-used-in-qt.html> |
 | Linux only: Qt DBus, XcbQpa, WaylandClient, WlShellIntegration, EglFSDeviceIntegration, EglFsKmsSupport, EglFsKmsGbmSupport, FFmpegStub-* (+ plugins `platforms/*`, `xcbglintegrations`, `egldeviceintegrations`, `wayland-*`, `platforminputcontexts`) | 6.12.0 | LGPL-3.0 | dynamic (`.so`), unmodified (only RUNPATH set to `$ORIGIN` with `patchelf`) | as above (`qtbase`, `qtwayland`, `qtmultimedia`) |
+| macOS only: the Qt modules above as flat framework binaries (`QtCore`, ...), plugin `platforms/libqcocoa.dylib`, FFmpeg (`libavcodec.*.dylib`, ...) | 6.12.0 | LGPL-3.0 (FFmpeg: LGPL-2.1-or-later) | dynamic (`.dylib`), unmodified code (only install names and LC_RPATH rewritten to `@rpath`/`@loader_path` with `install_name_tool`, binaries thinned to arm64 with `lipo` and signed ad hoc with `codesign -s -`) | as above (`qtbase`, `qtmultimedia`) |
 | Linux only: ICU (`libicudata`, `libicui18n`, `libicuuc`), shipped by Qt | 73.2 | Unicode License (ICU), permissive | dynamic (`.so`), only RUNPATH set with `patchelf` | <https://github.com/unicode-org/icu/releases/tag/release-73-2> |
 | Linux only: DejaVu Sans Regular (`fonts/DejaVuSans.ttf`, ~0.7 MB; fallback font, QtNative registers it only if fontconfig provides no system fonts) | 2.37 | Bitstream Vera License (permissive; DejaVu changes are public domain) | file, unmodified | <https://dejavu-fonts.github.io/> |
 | Help patches: DejaVu Sans Regular (`help/Qt/fonts/DejaVuSans.ttf`, ~0.7 MB; loaded with `LoadFont` by `HowTo Use custom fonts`; the same file as the Linux fallback font) | 2.37 | Bitstream Vera License (permissive; DejaVu changes are public domain) | file, unmodified | <https://dejavu-fonts.github.io/> |
