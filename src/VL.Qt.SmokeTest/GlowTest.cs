@@ -232,13 +232,15 @@ public static class GlowTest
             gpu(c.G > 153 + 40 && c.B > 60, $"additive: glow added on top of the box ({c})");
         }
 
-        // Radius sweep across two step boundaries (step 4.5 .. 6.5 in 0.1): every value changes in small steps, no jump
-        // (the ramp of d10 runs ~3.5 per step, a quarter of its range at most).
+        // Radius sweep across two step boundaries (step 4.5 .. 6.5 in 0.1 at dpr 1): every value changes in small steps, no
+        // jump (the ramp of d10 runs ~3.5 per step, a quarter of its range at most). Steps count in pixels: log2(dpr) more
+        // steps give the same radii in DIP, so the DIP points d10 .. d100 see the same glow at every dpr.
+        var stepOffset = MathF.Log2(dpr);
         var points = new[] { (Name: "d10", X: 490), (Name: "d40", X: 520), (Name: "d100", X: 580) };
         var rows = new List<float[]>();
         for (int i = 0; i <= 20; i++)
         {
-            var level = 4.5f + i * 0.1f;
+            var level = 4.5f + stepOffset + i * 0.1f;
             var radius = RadiusOf(level, dpr);
             cmd.Clear();
             SetGlow(radius);

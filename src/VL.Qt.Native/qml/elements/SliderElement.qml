@@ -6,6 +6,8 @@ import QtQuick
 import QtQuick.Controls
 Slider {
   wheelEnabled: true
+  // Focus on click everywhere: Qt gives these controls only Tab focus on macOS, then Space/arrows after a click get lost.
+  focusPolicy: Qt.StrongFocus
   snapMode: Slider.SnapAlways
   property int vlqtUserCount: 0
   property real vlqtUserValue: 0

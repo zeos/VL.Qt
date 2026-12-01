@@ -1,6 +1,7 @@
 // The scene handle behind every vlqt_scene* of the C ABI: a window, or an offscreen scene. Qt GUI thread.
 #pragma once
 
+#include <QtCore/QDeadlineTimer>
 #include <QtCore/QPoint>
 #include <QtCore/QPointer>
 #include <QtCore/QSize>
@@ -70,6 +71,11 @@ struct SceneHandle {
     unsigned mode = 0;                          // vlqt_window_set_mode: requested vlqt_window_mode bits
     bool keys = true;                           // vlqt_window_set_keys: diagnostic and fullscreen keys taken
     std::optional<FullscreenRestore> fullscreenRestore; // set while fullscreen
+    // platform::fullscreenAnimated: the fullscreen state the running animation leads to, or the request that came
+    // during it (applied when it ends, window.cpp); empty when no animation runs. The deadline ends the wait if the
+    // window system never reports the end.
+    std::optional<bool> fullscreenPending;
+    QDeadlineTimer fullscreenPendingDeadline;
 };
 
 // The C handle: a vlqt_scene* points to a SceneHandle, of a window or of an offscreen scene. Exports reach it through

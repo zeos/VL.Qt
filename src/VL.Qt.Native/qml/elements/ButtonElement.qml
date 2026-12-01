@@ -4,6 +4,8 @@
 import QtQuick
 import QtQuick.Controls
 Button {
+  // Focus on click everywhere: Qt gives these controls only Tab focus on macOS, then Space/arrows after a click get lost.
+  focusPolicy: Qt.StrongFocus
   property int vlqtClicks: 0
   onClicked: ++vlqtClicks
 }

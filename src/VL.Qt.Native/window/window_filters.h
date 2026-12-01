@@ -30,4 +30,16 @@ private:
     vlqt_scene* m_window;
 };
 
+// platform::fullscreenAnimated: at the end of a fullscreen animation (the window state change Qt reports), applies a
+// Fullscreen request that came during it (applyFullscreen).
+class FullscreenSync : public QObject
+{
+public:
+    FullscreenSync(QObject* parent, vlqt_scene* window) : QObject(parent), m_window(window) {}
+protected:
+    bool eventFilter(QObject* o, QEvent* e) override;
+private:
+    vlqt_scene* m_window;
+};
+
 } // namespace vlqt

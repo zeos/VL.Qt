@@ -36,6 +36,11 @@ void setFrameGeometry(QQuickWindow& window, const QPoint& framePos, const QSize&
 // platform_linux.cpp). Windows: nothing, the swap chain presents.
 void endFramesLikePresent(QQuickWindow& window);
 
+// True if the window system animates into and out of fullscreen and Qt reports the new state only at the end, so a
+// request during the animation must wait for it (window.cpp, applyFullscreen). macOS: a fullscreen Space. Windows and
+// Linux: false.
+bool fullscreenAnimated();
+
 // Identity of a file for a registry: the canonical path, case-folded where the file system ignores case (Windows).
 QString pathKey(const QFileInfo& file);
 

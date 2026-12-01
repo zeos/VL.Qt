@@ -3,15 +3,17 @@
 # dotnet test (VL.Qt.Tests). Works with the bash 3.2 of macOS.
 # Usage: tools/test-mac.sh [--rid osx-arm64] [--qt-dir <dir>] [--platform offscreen|cocoa] [--skip-native]
 #                          [--no-smoke] [--no-unit] [--out <dir>] [--only <scenario,...>] [-- <extra args for dotnet test>]
-# Default platform offscreen: no window on the screen, Qt Quick still renders with Metal. cocoa opens the test windows
-# on the desktop (needs a logged-in session). --only a,b = filter TestCategory=a|TestCategory=b (scenario categories, as
-# in test-linux.sh). Output: build/test-mac-<rid>/<platform>/ (smoke.out, smoke/smoke.trx, unit.out, unit.trx).
+# The SmokeTest runs through its own executable with Qt on the main thread (`VL.Qt.SmokeTest --nunit`, NUnitLite):
+# AppKit opens windows only there, and `dotnet test` calls Qt from a worker thread. Default platform cocoa: the test
+# windows open on the desktop for a moment (needs a logged-in session). offscreen has no Metal swap chain yet (the
+# first grab crashes). --only a,b = only the scenario categories a and b (as in test-linux.sh).
+# Output: build/test-mac-<rid>/<platform>/ (smoke.out, smoke/smoke.xml, unit.out, unit.trx).
 # Timing limits only warn (VLQT_PERF_WARN_ONLY=1 unless set). Exit 0 = everything green.
 set -euo pipefail
 
 RID='osx-arm64'
 QT_ARGS=()
-PLATFORM='offscreen'
+PLATFORM='cocoa'
 SKIP_NATIVE=0
 SMOKE=1
 UNIT=1
@@ -41,6 +43,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ART="$ROOT/build/dotnet-$RID"
 [ -n "$OUT" ] || OUT="$ROOT/build/test-mac-$RID/$PLATFORM"
 mkdir -p "$OUT"
+# Absolute: the SmokeTest runs from its bin folder and would resolve a relative --out there.
+OUT="$(cd "$OUT" && pwd)"
 step() { echo; echo "== $1"; }
 command -v dotnet >/dev/null || { echo "dotnet not found (install the .NET 10 SDK)" >&2; exit 1; }
 
@@ -57,6 +61,9 @@ fi
 [ -f "$ROOT/runtimes/$RID/native/libvlqt.dylib" ] || { echo "runtimes/$RID/native/libvlqt.dylib missing (drop --skip-native)" >&2; exit 1; }
 
 export QT_QPA_PLATFORM="$PLATFORM"
+# Keep the display and the system awake until this script ends: macOS renders no frames into windows on a sleeping
+# display (they count as occluded). Keyboard tests also need the test windows to keep the key focus: leave the Mac alone.
+if [ "$PLATFORM" = cocoa ] && command -v caffeinate >/dev/null; then caffeinate -d -i -w $$ & fi
 # Log the active scenegraph/RHI backend (Metal) and device.
 export QSG_INFO="${QSG_INFO:-1}"
 unset DYLD_LIBRARY_PATH DYLD_FRAMEWORK_PATH
@@ -69,16 +76,16 @@ if [ "$SMOKE" = 1 ]; then
     SMOKE_EXE="$(find "$ART/bin/VL.Qt.SmokeTest" -name VL.Qt.SmokeTest.dll -path '*release*' | head -1)"
     [ -n "$SMOKE_EXE" ] || { echo "SmokeTest build output not found under $ART/bin" >&2; exit 1; }
     SMOKE_DIR="$(dirname "$SMOKE_EXE")"
-    TEST_ARGS=(--logger "trx;LogFileName=smoke.trx" --results-directory "$OUT/smoke")
+    TEST_ARGS=(--noheader --labels=Before "--result=$OUT/smoke/smoke.xml")
     if [ -n "$ONLY" ]; then
         filter=''
-        for n in $(echo "$ONLY" | tr ',' ' '); do filter="${filter:+$filter|}TestCategory=$n"; done
-        TEST_ARGS+=(--filter "$filter")
+        for n in $(echo "$ONLY" | tr ',' ' '); do filter="${filter:+$filter || }cat == $n"; done
+        TEST_ARGS+=(--where "$filter")
     fi
     rm -rf "$OUT/smoke"; mkdir -p "$OUT/smoke"
     export VLQT_SMOKE_SMOKEDIR="$OUT/smoke"
     set +e
-    (cd "$SMOKE_DIR" && exec dotnet test VL.Qt.SmokeTest.dll --nologo "${TEST_ARGS[@]}" ${SMOKE_ARGS[@]+"${SMOKE_ARGS[@]}"}) > "$OUT/smoke.out" 2>&1 &
+    (cd "$SMOKE_DIR" && exec dotnet VL.Qt.SmokeTest.dll --nunit "${TEST_ARGS[@]}" ${SMOKE_ARGS[@]+"${SMOKE_ARGS[@]}"}) > "$OUT/smoke.out" 2>&1 &
     pid=$!
     # Watchdog (macOS has no timeout(1)): VLQT_SMOKE_TIMEOUT seconds in total.
     limit="${VLQT_SMOKE_TIMEOUT:-1200}"
@@ -93,9 +100,9 @@ if [ "$SMOKE" = 1 ]; then
     done
     wait "$pid"; rc=$?
     set -e
-    grep -hE '^\s*(Passed!|Failed!)|Total tests|^(FAIL|WARN|SKIP|DRIFT)' "$OUT/smoke.out" | head -30 || true
+    grep -hE 'Overall result|Test Count|^(FAIL|WARN|DRIFT)' "$OUT/smoke.out" | head -30 || true
     grep -m1 -hE 'Creating QRhi with backend|Graphics API' "$OUT/smoke.out" "$OUT/smoke/smoke.log" 2>/dev/null | head -1 || true
-    [ "$rc" = 0 ] || { echo "SmokeTest exit $rc (full log: $OUT/smoke.out, TRX: $OUT/smoke/smoke.trx)"; fail=1; }
+    [ "$rc" = 0 ] || { echo "SmokeTest exit $rc (full log: $OUT/smoke.out, results: $OUT/smoke/smoke.xml)"; fail=1; }
 fi
 
 if [ "$UNIT" = 1 ]; then

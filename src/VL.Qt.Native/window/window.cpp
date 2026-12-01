@@ -143,6 +143,8 @@ void installWindowFilters(SceneHandle* w, QQuickWindow* win)
     vlqt::device::lockFrames(win); // windows only: a scene's render thread locks itself (offscreen/offscreen_render.cpp)
     vlqt::platform::endFramesLikePresent(*win);
     win->installEventFilter(new FullscreenKeys(win, asHandle(w)));
+    if (vlqt::platform::fullscreenAnimated())
+        win->installEventFilter(new FullscreenSync(win, asHandle(w)));
     win->installEventFilter(new FocusRelease(win));
     vlqt::test::installInputFilter(win); // test hook: VLQT_TEST_SYNTHETIC_INPUT (test/test_input.cpp)
 }
@@ -229,10 +231,28 @@ static QScreen* screenWithLargestShare(QWindow* win)
 // state, show() keeps it.
 // Windows: Qt saves/restores the native frame itself and hides the frame while fullscreen; the explicit restore
 // below covers xcb, where the window manager answers asynchronously. eglfs is always fullscreen, nothing changes.
+// macOS (platform::fullscreenAnimated): a shown window animates into and out of fullscreen. A request during the
+// animation only replaces w->fullscreenPending and is applied at its end (fullscreenStateChanged); after 3 s without
+// an end the next request goes through.
 void applyFullscreen(SceneHandle* w, bool on)
 {
     QQuickWindow* win = w->window.get();
+    const bool animated = vlqt::platform::fullscreenAnimated() && win->isVisible();
+    if (animated && w->fullscreenPending) {
+        if (!w->fullscreenPendingDeadline.hasExpired()) {
+            w->fullscreenPending = on;
+            return;
+        }
+        emitLog(1, "vlqt.window", "fullscreen: the window system did not report the end of the last change within 3 s");
+        w->fullscreenPending.reset();
+    }
     const bool isFs = win->windowStates().testFlag(Qt::WindowFullScreen);
+    const auto startAnimation = [&] {
+        if (animated) {
+            w->fullscreenPending = on;
+            w->fullscreenPendingDeadline.setRemainingTime(3000);
+        }
+    };
     if (on) {
         if (isFs)
             return;
@@ -246,6 +266,7 @@ void applyFullscreen(SceneHandle* w, bool on)
                                           .toUtf8());
             win->setScreen(target); // same virtual desktop: no re-creation, the fullscreen rect comes from screen()
         }
+        startAnimation();
         win->setWindowStates(Qt::WindowFullScreen);
         if (win->isVisible())
             win->requestActivate(); // like showFullScreen; Windows hides the taskbar only for the active window
@@ -254,6 +275,7 @@ void applyFullscreen(SceneHandle* w, bool on)
     const std::optional<FullscreenRestore> restore = std::exchange(w->fullscreenRestore, std::nullopt);
     if (!isFs && !restore)
         return;
+    startAnimation();
     win->setWindowStates(restore ? restore->states : Qt::WindowNoState);
     if (restore) {
         // Borderless state from w->mode (changes during fullscreen are only kept there).
@@ -261,6 +283,13 @@ void applyFullscreen(SceneHandle* w, bool on)
         if (!restore->states.testFlag(Qt::WindowMaximized)) // maximized: Qt keeps the normal geometry itself
             vlqt::platform::setFrameGeometry(*win, restore->framePos, restore->size);
     }
+}
+
+void fullscreenStateChanged(SceneHandle* w)
+{
+    const std::optional<bool> wanted = std::exchange(w->fullscreenPending, std::nullopt);
+    if (wanted && w->window->windowStates().testFlag(Qt::WindowFullScreen) != *wanted)
+        applyFullscreen(w, *wanted);
 }
 
 // vlqt_window_set_bounds: the placement of vlqt_window_create on a window that may already be shown. While fullscreen

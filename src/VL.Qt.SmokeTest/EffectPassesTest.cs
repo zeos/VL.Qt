@@ -501,9 +501,11 @@ public static class EffectPassesTest
         var err = PollError();
         s.Check(string.IsNullOrEmpty(err), $"effect-passes: glow links without EVENT_ERROR ({err})");
 
-        // Radius sweep over two step boundaries (step 4.5 .. 6.5 in 0.1), padding fixed: weights only, no new item, no jump.
-        var padMax = MathF.Ceiling(1.5f * RadiusOf(6.5f, dpr));
-        Chain(GlowLink(RadiusOf(4.5f, dpr), padMax));
+        // Radius sweep over two step boundaries (step 4.5 .. 6.5 in 0.1 at dpr 1), padding fixed: weights only, no new item,
+        // no jump. Steps count in pixels: log2(dpr) more steps give the same radii in DIP at every dpr.
+        var stepOffset = MathF.Log2(dpr);
+        var padMax = MathF.Ceiling(1.5f * RadiusOf(6.5f + stepOffset, dpr));
+        Chain(GlowLink(RadiusOf(4.5f + stepOffset, dpr), padMax));
         CheckApply("sweep start");
         s.Pump(4);
         var itemsSweep = Items(w);
@@ -511,7 +513,7 @@ public static class EffectPassesTest
         var rows = new List<float[]>();
         for (int i = 0; i <= 20; i++)
         {
-            var level = 4.5f + i * 0.1f;
+            var level = 4.5f + stepOffset + i * 0.1f;
             Chain(GlowLink(RadiusOf(level, dpr), padMax));
             CheckApply("glow sweep");
             s.Pump(3);

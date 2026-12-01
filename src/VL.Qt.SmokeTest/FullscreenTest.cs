@@ -47,16 +47,22 @@ public static class FullscreenTest
     {
         var clear = new Color4(0, 0, 0, 1);
         var clock = Stopwatch.StartNew();
+        // macOS animates entering and leaving a fullscreen Space (about a second); the size changes at the start and the
+        // state at the end, so a geometry counts as settled there only after it held for 1.2 s.
+        var settleTime = TimeSpan.FromSeconds(OperatingSystem.IsMacOS() ? 1.2 : 0);
         WindowGeometry? Settle(WindowScene r, string title)
         {
             WindowGeometry? last = null;
-            for (int i = 0, stable = 0; i < 200 && stable < 5; i++)
+            var held = Stopwatch.StartNew();
+            for (int i = 0, stable = 0; i < 300 && (stable < 5 || held.Elapsed < settleTime); i++)
             {
                 r.Update(null, Space.DIPTopLeft, clear, true, true, title);
                 r.ApplyCommands();
                 s.Pump(2);
                 r.AfterEvents();
                 stable = i >= 3 && Equals(r.Geometry, last) ? stable + 1 : 0;
+                if (stable == 0)
+                    held.Restart();
                 last = r.Geometry;
                 if (stable > 0) System.Threading.Thread.Sleep(20);
             }

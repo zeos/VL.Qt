@@ -108,6 +108,16 @@ VLQT_API int vlqt_test_window_grab(vlqt_scene* p, const char* pngPath)
             img = window->grabWindow();
             vlqt::device::releaseFrameLocks();
         }
+        // A grab of another size than the window's makes every pixel check of a scenario miss; say why.
+        const QSize expected = window->size() * window->effectiveDevicePixelRatio();
+        if (!img.isNull() && img.size() != expected) {
+            QRhiSwapChain* sc = window->swapChain(); // surfacePixelSize is not const
+            qCWarning(lcGrab, "grab %s: %d x %d px, not window size x dpr (%d x %d DIP x %g = %d x %d px); swap chain %d x %d px, surface %d x %d px",
+                pngPath, img.width(), img.height(), window->width(), window->height(), window->effectiveDevicePixelRatio(),
+                expected.width(), expected.height(), sc ? sc->currentPixelSize().width() : -1,
+                sc ? sc->currentPixelSize().height() : -1, sc ? sc->surfacePixelSize().width() : -1,
+                sc ? sc->surfacePixelSize().height() : -1);
+        }
 #ifdef Q_OS_LINUX
         if (glx && !glxCoversWindow(glx, window)) {
             int w3, h3;

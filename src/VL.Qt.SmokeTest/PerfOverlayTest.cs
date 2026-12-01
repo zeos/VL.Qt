@@ -368,12 +368,21 @@ public static class PerfOverlayTest
         {
             Run(20, 8);
             using var a = s.Grab(w, Path.Combine(s.OutDir, $"perf_f2_meter{sw}.png"));
-            int line = 0;
+            // A logical pixel counts if any of its device pixels has the line color: at dpr 2 the line is one device
+            // pixel thick and lies on rows a sample at every second device row would miss.
+            int line = 0, k = Math.Max(1, a.Width / 800);
             for (int y = 26; y < 76; y++)
                 for (int x = 12; x < 294; x++)
                 {
-                    var c = a.GetPixel(x * a.Width / 800, y * a.Height / 600);
-                    if (c.R > 180 && c.G > 100 && c.G < 200 && c.B < 110) line++; // pump line (255, 160, 40)
+                    var hit = false;
+                    for (int dy = 0; dy < k && !hit; dy++)
+                        for (int dx = 0; dx < k && !hit; dx++)
+                        {
+                            var c = a.GetPixel(x * k + dx, y * k + dy);
+                            hit = c.R > 180 && c.G > 100 && c.G < 200 && c.B < 110; // pump line (255, 160, 40)
+                        }
+                    if (hit)
+                        line++;
                 }
             return (line >= 40, $"{line} px");
         });

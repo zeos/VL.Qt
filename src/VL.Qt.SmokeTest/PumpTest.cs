@@ -132,10 +132,14 @@ public static class PumpTest
         public Native.vlqt_perf Perf;
         public Native.vlqt_perf_sample Last;
 
-        // effect: the rect sits in a Group with an effect layer (hidden layer source).
-        public TestWindow(string title, bool effect = false)
+        // effect: the rect sits in a Group with an effect layer (hidden layer source). x: left edge in DIP, NaN = centered.
+        // Windows of one test sit side by side: macOS does not render a window that another one covers completely
+        // (occluded), so two centered windows of the same size would leave the lower one without swaps.
+        public TestWindow(string title, bool effect = false, float x = float.NaN)
         {
-            Handle = NativeCalls.CreateWindow(400, 300, title);
+            Handle = float.IsNaN(x)
+                ? NativeCalls.CreateWindow(400, 300, title)
+                : Native.vlqt_window_create(x, 100, 400, 300, title, 0);
             if (Handle == SceneHandle.Null) throw new InvalidOperationException(Native.LastError());
             _cmd.Clear();
             _cmd.ClearColor(0.125f, 0.125f, 0.125f, 1);
@@ -195,8 +199,8 @@ public static class PumpTest
         var pump = new QtPump(app, clock);
         s.Check(app.ParticipantCount == 0, "pump: no participants at start");
 
-        var a = new TestWindow("pump A");
-        var b = new TestWindow("pump B");
+        var a = new TestWindow("pump A", x: 40);
+        var b = new TestWindow("pump B", x: 480);
         pump.Register(a);
         pump.Register(b);
         pump.Register(a); // duplicate is ignored
@@ -389,8 +393,8 @@ public static class PumpTest
         var clockB = new SimClock();
         var pumpA = new QtPump(app, clockA);
         var pumpB = new QtPump(app, clockB);
-        var wa = new TestWindow("app A");
-        var wb = new TestWindow("app B");
+        var wa = new TestWindow("app A", x: 40);
+        var wb = new TestWindow("app B", x: 480);
         pumpA.Register(wa);
         pumpB.Register(wb);
         int bad = 0;

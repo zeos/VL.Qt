@@ -259,6 +259,12 @@ void endFramesLikePresent(QQuickWindow& window)
     }, Qt::DirectConnection);
 }
 
+// xcb and Wayland answer later but report each state as it happens; a request is applied as it comes.
+bool fullscreenAnimated()
+{
+    return false;
+}
+
 // libc environ (getenv): set before the process starts. .NET on Linux keeps variables set at run time to itself.
 bool testSyntheticInputOnly()
 {
