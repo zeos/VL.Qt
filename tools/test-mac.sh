@@ -62,7 +62,7 @@ fi
 
 export QT_QPA_PLATFORM="$PLATFORM"
 # Keep the display and the system awake until this script ends: macOS renders no frames into windows on a sleeping
-# display (they count as occluded), which shows up late in a run as lost frames in pixel and timing checks.
+# display (they count as occluded). Keyboard tests also need the test windows to keep the key focus: leave the Mac alone.
 if [ "$PLATFORM" = cocoa ] && command -v caffeinate >/dev/null; then caffeinate -d -i -w $$ & fi
 # Log the active scenegraph/RHI backend (Metal) and device.
 export QSG_INFO="${QSG_INFO:-1}"
