@@ -267,11 +267,12 @@ public static class RichTextTest
         s.Check(htmlAgain is { } ha && html is { } h8 && ha[0] == h8[0] && ha[1] == h8[1], $"Html at 24 px again as at the start ({S(htmlAgain)})");
 
         // Wrapped text: Fit in a small box, then Fixed again measures as Fixed did before (the natural width is that of the
-        // unscaled text, not of the fitted one) and the scale is back at 1.
+        // unscaled text, not of the fitted one) and the scale is back at 1. 150 DIP is narrower than the Html at 24 px with
+        // every platform's fonts (macOS: 192 DIP), so the text wraps and MEASURED changes; it is sent only on a change.
         cmd.Clear();
-        cmd.SetPlace(Doc, 20, 20, 200, 400);
+        cmd.SetPlace(Doc, 20, 20, 150, 400);
         cmd.SetI32(Doc, Protocol.PropertyId.WrapMode, 1);
-        Apply("wrapped Fixed 200 x 400");
+        Apply("wrapped Fixed 150 x 400");
         var wrapFixed = Measured();
         cmd.Clear();
         cmd.SetPlace(Doc, 20, 20, 120, 60);
@@ -280,7 +281,7 @@ public static class RichTextTest
         var wrapFit = Measured();
         float wrapFitScale = Scale();
         cmd.Clear();
-        cmd.SetPlace(Doc, 20, 20, 200, 400);
+        cmd.SetPlace(Doc, 20, 20, 150, 400);
         cmd.SetI32(Doc, Protocol.PropertyId.FontSizeMode, 0);
         Apply("wrapped Fixed again");
         var wrapBack = Measured();
