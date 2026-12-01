@@ -3,10 +3,9 @@ name: macos
 # macOS (osx-arm64) port, first stage: builds QtNative against Qt for macOS, bundles the Qt runtime (tools/deploy-mac.sh),
 # runs the unit tests and the SmokeTest on Qt's offscreen platform. Kept apart from build.yml while the port is young;
 # it joins build.yml (and pack gets osx-arm64) once it is green.
-# Runs on pushes to macos/* and feature/macos* branches and on demand.
+# On demand only (Actions > macos > Run workflow): macOS runner minutes are expensive, the port is built and tested on a
+# local Mac (docs/macos.md, Building the macOS runtime from source).
 on:
-  push:
-    branches: ['macos/**', 'feature/macos**']
   workflow_dispatch:
 
 concurrency:
