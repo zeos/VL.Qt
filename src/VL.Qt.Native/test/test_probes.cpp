@@ -26,6 +26,10 @@
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <rhi/qrhi.h>
+#ifdef Q_OS_MACOS
+#include <QtCore/QCoreApplication>
+#include <QtCore/QElapsedTimer>
+#endif
 #ifdef Q_OS_LINUX
 #include <QtGui/QGuiApplication>
 #include <QtGui/QOpenGLContext>
@@ -102,11 +106,36 @@ VLQT_API int vlqt_test_window_grab(vlqt_scene* p, const char* pngPath)
 #ifdef Q_OS_LINUX
         QOpenGLContext* glx = refreshOffscreenGlx(window);
 #endif
-        {
+        const auto grab = [&] {
             // The frame of grabWindow ends without afterFrameEnd (QSGGuiThreadRenderLoop::grab).
             vlqt::device::ContextLock lock;
             img = window->grabWindow();
             vlqt::device::releaseFrameLocks();
+        };
+        grab();
+        const QSize expected = window->size() * window->effectiveDevicePixelRatio();
+        const auto sizes = [&] {
+            const QRhiSwapChain* sc = window->swapChain();
+            return QStringLiteral("window %1 x %2 DIP, dpr %3, grab %4 x %5 px, swap chain %6 x %7 px, surface %8 x %9 px")
+                .arg(window->width()).arg(window->height()).arg(window->effectiveDevicePixelRatio())
+                .arg(img.width()).arg(img.height())
+                .arg(sc ? sc->currentPixelSize().width() : -1).arg(sc ? sc->currentPixelSize().height() : -1)
+                .arg(sc ? sc->surfacePixelSize().width() : -1).arg(sc ? sc->surfacePixelSize().height() : -1);
+        };
+        if (!img.isNull() && img.size() != expected) {
+            qCWarning(lcGrab, "grab %s: image is not window size x dpr (%d x %d px): %s", pngPath, expected.width(),
+                expected.height(), qPrintable(sizes()));
+#ifdef Q_OS_MACOS
+            // TODO: diagnosis of the stale Metal layer size on macOS; remove once the cause is fixed.
+            QElapsedTimer t;
+            t.start();
+            while (img.size() != expected && t.elapsed() < 2000) {
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+                grab();
+            }
+            qCWarning(lcGrab, "grab %s: after %lld ms of events %s: %s", pngPath, qint64(t.elapsed()),
+                img.size() == expected ? "the size matches" : "still stale", qPrintable(sizes()));
+#endif
         }
 #ifdef Q_OS_LINUX
         if (glx && !glxCoversWindow(glx, window)) {

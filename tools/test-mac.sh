@@ -43,6 +43,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ART="$ROOT/build/dotnet-$RID"
 [ -n "$OUT" ] || OUT="$ROOT/build/test-mac-$RID/$PLATFORM"
 mkdir -p "$OUT"
+# Absolute: the SmokeTest runs from its bin folder and would resolve a relative --out there.
+OUT="$(cd "$OUT" && pwd)"
 step() { echo; echo "== $1"; }
 command -v dotnet >/dev/null || { echo "dotnet not found (install the .NET 10 SDK)" >&2; exit 1; }
 
