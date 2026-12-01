@@ -100,6 +100,8 @@ while :; do
         name="$(flat "$dep")"
         [ -e "$NATIVE/$name" ] && continue
         src="$QT_DIR/lib/${dep#@rpath/}"
+        # A libvlqt.dylib deployed before already names the flat binary (@rpath/QtCore): map it back to the framework.
+        [ -f "$src" ] || src="$QT_DIR/lib/$name.framework/Versions/A/$name"
         [ -f "$src" ] || fail "$dep is needed but not in $QT_DIR/lib"
         copy "$src" "$NATIVE/$name"
         added=1
