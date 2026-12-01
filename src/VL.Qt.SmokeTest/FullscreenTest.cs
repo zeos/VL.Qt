@@ -47,6 +47,13 @@ public static class FullscreenTest
     {
         var clear = new Color4(0, 0, 0, 1);
         var clock = Stopwatch.StartNew();
+        // TODO: check whether this is the cause. macOS animates leaving fullscreen (about a second) after Qt already
+        // reports the normal state; a window destroyed during it left later test windows in fullscreen on a Mac.
+        void MacExitAnimation()
+        {
+            if (OperatingSystem.IsMacOS())
+                s.PumpUntil(() => false, 1.5);
+        }
         WindowGeometry? Settle(WindowScene r, string title)
         {
             WindowGeometry? last = null;
@@ -109,6 +116,7 @@ public static class FullscreenTest
             bool wrote = saver.TryTake(clock.Elapsed, out var w2);
             s.Check(!wrote || SameSize(w2, bounds), $"{label}: Bounds after the round trip: size unchanged ({(wrote ? w2.ToString() : "nothing written")})");
             s.CheckPosition(!wrote || Close(w2, bounds), $"{label}: Bounds after the round trip unchanged ({(wrote ? w2.ToString() : "nothing written")})");
+            MacExitAnimation();
             r.Dispose();
             s.Pump(2);
         }
@@ -162,6 +170,7 @@ public static class FullscreenTest
             g = Settle(r, title);
             s.Check(g is { } o && !o.IsFullscreen && SameSize(o.Bounds, b3), $"apply bounds: leaving fullscreen takes the bounds ({g?.Bounds} vs {b3})");
             s.CheckPosition(g is { } o2 && Close(o2.Bounds, b3), $"apply bounds: leaving fullscreen takes position + size ({g?.Bounds} vs {b3})");
+            MacExitAnimation();
             r.Dispose();
             s.Pump(2);
         }
