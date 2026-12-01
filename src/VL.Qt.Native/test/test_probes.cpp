@@ -115,7 +115,7 @@ VLQT_API int vlqt_test_window_grab(vlqt_scene* p, const char* pngPath)
         grab();
         const QSize expected = window->size() * window->effectiveDevicePixelRatio();
         const auto sizes = [&] {
-            const QRhiSwapChain* sc = window->swapChain();
+            QRhiSwapChain* sc = window->swapChain(); // surfacePixelSize is not const
             return QStringLiteral("window %1 x %2 DIP, dpr %3, grab %4 x %5 px, swap chain %6 x %7 px, surface %8 x %9 px")
                 .arg(window->width()).arg(window->height()).arg(window->effectiveDevicePixelRatio())
                 .arg(img.width()).arg(img.height())
