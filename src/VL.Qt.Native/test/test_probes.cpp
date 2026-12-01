@@ -132,6 +132,26 @@ void logMacWindowOnce(QQuickWindow* window)
     qCWarning(lcGrab, "first grab of \"%s\": states 0x%x, visibility %d, geometry %d,%d %d x %d, frame %d,%d %d x %d, %s",
         qPrintable(window->title()), unsigned(window->windowStates().toInt()), int(window->visibility()), g.x(), g.y(),
         g.width(), g.height(), f.x(), f.y(), f.width(), f.height(), qPrintable(native));
+
+    // Every NSWindow the app still has: a window of an earlier test that AppKit keeps (fullscreen, not released) shows here.
+    using IdxFn = id (*)(id, SEL, unsigned long);
+    using CStrFn = const char* (*)(id, SEL);
+    id app = reinterpret_cast<IdFn>(objc_msgSend)(reinterpret_cast<id>(objc_getClass("NSApplication")), sel_registerName("sharedApplication"));
+    id all = app ? reinterpret_cast<IdFn>(objc_msgSend)(app, sel_registerName("windows")) : nullptr;
+    const unsigned long n = all ? reinterpret_cast<UIntFn>(objc_msgSend)(all, sel_registerName("count")) : 0;
+    for (unsigned long i = 0; i < n; ++i) {
+        id wi = reinterpret_cast<IdxFn>(objc_msgSend)(all, sel_registerName("objectAtIndex:"), i);
+        id t = reinterpret_cast<IdFn>(objc_msgSend)(wi, sel_registerName("title"));
+        const char* title = t ? reinterpret_cast<CStrFn>(objc_msgSend)(t, sel_registerName("UTF8String")) : "";
+        const unsigned long mask = reinterpret_cast<UIntFn>(objc_msgSend)(wi, sel_registerName("styleMask"));
+        const signed char visible = reinterpret_cast<BoolFn>(objc_msgSend)(wi, sel_registerName("isVisible"));
+        const signed char onSpace = reinterpret_cast<BoolFn>(objc_msgSend)(wi, sel_registerName("isOnActiveSpace"));
+        const long number = reinterpret_cast<LongFn>(objc_msgSend)(wi, sel_registerName("windowNumber"));
+        const Rect r = reinterpret_cast<RectFn>(objc_msgSend)(wi, sel_registerName("frame"));
+        qCWarning(lcGrab, "  NSApp window %lu/%lu #%ld \"%s\"%s: fullscreen %d, visible %d, on active space %d, frame %g,%g %g x %g",
+            i + 1, n, number, title ? title : "", wi == ns ? " (this)" : "", (mask & (1ul << 14)) ? 1 : 0, int(visible),
+            int(onSpace), r.x, r.y, r.w, r.h);
+    }
 }
 #endif
 
