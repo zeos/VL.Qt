@@ -50,6 +50,19 @@
       }
     },
     {
+      "name": "dev-osx-arm64",
+      "displayName": "Dev osx-arm64 (Qt from tools/setup-qt.sh)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/../../build/osx-arm64",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_PREFIX_PATH": "$env{HOME}/Qt/6.12.0/macos",
+        "CMAKE_OSX_ARCHITECTURES": "arm64",
+        "VLQT_RID": "osx-arm64"
+      }
+    },
+    {
       "name": "linux-x64-asan",
       "displayName": "linux-x64 ASan (QtNative only, tools/test-linux.sh --sanitize asan)",
       "inherits": "dev-linux-x64",

@@ -31,6 +31,6 @@
   </Target>
 
   <Target Name="NativeBuildSkipped" AfterTargets="Build" Condition="!$([MSBuild]::IsOSPlatform('Windows'))">
-    <Message Importance="high" Text="VL.Qt.Native: on Linux build QtNative with tools/build-native.sh (+ tools/deploy-linux.sh)." />
+    <Message Importance="high" Text="VL.Qt.Native: on Linux and macOS build QtNative with tools/build-native.sh (+ tools/deploy-linux.sh or tools/deploy-mac.sh)." />
   </Target>
 </Project>

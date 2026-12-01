@@ -78,7 +78,8 @@ tools/vvvvc.ps1 -File help/HelloWorld.vl
 
 The SmokeTest also has scenarios that measure (poll cost, `QtTexture` render threads, pump spikes, tearing); how to run and read them is in [Profiling](profiling.md#smoketest-measurement-scenarios). Options of a run (stress duration, update of the reference images, perf limits) are NUnit run settings or environment variables `VLQT_SMOKE_<NAME>`, listed in `src/VL.Qt.SmokeTest/Framework/SmokeParameters.cs`. The drift checks are unit tests (`ProtocolDriftTests`, `NativeLayoutTests`, `ApiDriftTests`), see [Change the protocol](#typical-workflows).
 
-For the Linux runtime see [Linux](linux.md#building-the-linux-runtime-from-source).
+For the Linux runtime see [Linux](linux.md#building-the-linux-runtime-from-source), for the macOS runtime
+[macOS](macos.md#building-the-macos-runtime-from-source).
 
 ### Video (VL.Audio) tests
 
@@ -122,6 +123,15 @@ Scripts live in `tools/`. All PowerShell scripts take `-Rid win-x64|win-arm64` w
 | `deploy-linux.sh` | Bundles the Qt runtime next to `libvlqt.so`, sets RUNPATH, trims (`trim-linux.sh`) and checks licenses (`check-licenses.sh`). Run after every `build-native.sh`. |
 | `test-linux.sh` | Builds and runs everything: QtNative + bundle, SmokeTest, unit tests. `--platform offscreen\|wayland\|xcb\|auto`, `--software` without GPU/X server, `--skip-native`, `--no-smoke`, `--no-unit`, `--only <scenario,...>` (TestCategory filter), `--sanitize asan\|tsan`. `tools/smoke-summary.py <dir>` prints the failures of a run. |
 | `check-wslg.sh` | Checks Qt under WSLg with a small QML scene, offscreen and as a window; `--gpu` uses the host GPU via d3d12. |
+
+**macOS (Apple Silicon)**
+
+| Script | Use |
+|---|---|
+| `setup-qt.sh` | Installs Qt 6.12 for macOS into `~/Qt/6.12.0/macos` (default RID `osx-arm64` on a Mac). |
+| `build-native.sh` | Builds `libvlqt.dylib` into `runtimes/osx-arm64/native`. |
+| `deploy-mac.sh` | Bundles the Qt runtime next to `libvlqt.dylib` (flat framework binaries, `@rpath` names, ad-hoc signatures), trims (`trim-mac.sh`) and checks licenses (`check-licenses.sh`). `--clean` first removes a previous deploy. |
+| `test-mac.sh` | Builds and runs everything: QtNative + bundle, SmokeTest with Qt on the main thread, unit tests. `--platform cocoa\|offscreen`, `--skip-native`, `--no-smoke`, `--no-unit`, `--only <scenario,...>`. |
 
 **Profiling**
 
@@ -209,7 +219,7 @@ src/VL.Qt.Native/           # QtNative (C++), builds vlqt.dll / libvlqt.so
   vlqt.h, vlqt_test.h       # the C ABI, and the test exports that are in every build
   protocol.h                # shared type, property and event IDs
   app/                      # app lifecycle, pump, logging, last error, fonts, animation clock, render gate
-  platform/                 # platform code for Windows and Linux
+  platform/                 # platform code for Windows, Linux and macOS
   window/                   # windows and their exports, event filters, focus, touch input
   scene/                    # the scene of a window: object table, command decoder, handlers, measuring, events
   elements/                 # element types (type_*.cpp), their table, geometry, the Group frame, shape paths
