@@ -9,6 +9,7 @@
 # Every Mach-O then gets exactly one LC_RPATH, @loader_path relative to native/, and an ad-hoc signature (codesign -s -),
 # which Apple Silicon needs to load code whose load commands changed.
 # Checks afterwards: no load command outside the bundle or the system, no LC_RPATH outside the bundle, valid signatures.
+# Finally trims the bundle (tools/trim-mac.sh) and runs the license check (tools/check-licenses.sh); fails if it fails.
 # Works with the bash 3.2 that ships with macOS.
 set -euo pipefail
 
@@ -79,11 +80,6 @@ for m in $modules; do
     mkdir -p "$NATIVE/qml/$m"
     find "$QT_DIR/qml/$m" -maxdepth 1 -type f -exec cp -L {} "$NATIVE/qml/$m/" \;
 done
-# Trim as trim-linux.sh does: tooling metadata and loose Controls sources (the plugins carry compiled copies).
-find "$NATIVE/qml" -name 'plugins.qmltypes' -delete
-find "$NATIVE/qml/QtQuick/Controls" -name '*.qml' -delete 2>/dev/null || true
-# dSYM bundles of Qt are debug data only.
-find "$NATIVE" -name '*.dSYM' -type d -prune -exec rm -rf {} +
 
 machos() {
     find "$NATIVE" -type f \( -name '*.dylib' -o -perm -u+x \) | while read -r f; do
@@ -124,6 +120,10 @@ for f in $(machos | sort -u); do
     for dep in $(deps "$f" | grep '^@rpath/.*\.framework/' || true); do
         args+=(-change "$dep" "@rpath/$(flat "$dep")")
     done
+    # Qt's FFmpeg libraries load each other as @loader_path/<name>; @rpath/<name> resolves to the same file in native/.
+    for dep in $(deps "$f" | grep '^@loader_path/' || true); do
+        args+=(-change "$dep" "@rpath/${dep#@loader_path/}")
+    done
     depth="$(awk -F/ '{print NF-1}' <<<"$rel")"
     want='@loader_path'
     i=0; while [ "$i" -lt "$depth" ]; do want="$want/.."; i=$((i + 1)); done
@@ -156,10 +156,9 @@ for f in $(machos | sort -u); do
     done
     codesign --verify "$f" 2>/dev/null || { echo "invalid signature: $rel" >&2; bad=1; }
 done
-# Licenses: GPL-only or commercial Qt modules must not be in the bundle (same list as check-licenses.sh).
-denied="$(ls "$NATIVE" | grep -E '^Qt(Quick3D[A-Za-z]*|Charts[A-Za-z]*|DataVisualization[A-Za-z]*|Graphs[A-Za-z]*|QuickTimeline[A-Za-z]*|VirtualKeyboard[A-Za-z]*|Mqtt|Coap|Opcua[A-Za-z]*)$' || true)"
-[ -z "$denied" ] || { echo "GPL-only or commercial Qt modules in the bundle:"$'\n'"$denied" >&2; bad=1; }
 [ "$bad" = 0 ] || fail "deploy check failed"
+"$ROOT/tools/trim-mac.sh" --path "$NATIVE"
+"$ROOT/tools/check-licenses.sh" --path "$NATIVE"
 
 size="$(du -sh "$NATIVE" | cut -f1)"
 echo "Deployed Qt $QT_VERSION to $NATIVE ($count Mach-O files, $size)"

@@ -1,8 +1,8 @@
 # macOS
 
 > [!WARNING]
-> **Work in progress.** The macOS port builds QtNative and its Qt bundle for Apple Silicon (`osx-arm64`) in CI
-> (`.github/workflows/macos.yml`). Running an exported patch on a Mac is not confirmed yet.
+> **Work in progress.** QtNative and its Qt bundle build on Apple Silicon (`osx-arm64`) and the unit tests pass there.
+> Running an exported patch on a Mac is not confirmed yet.
 
 As on [Linux](linux.md), VL.Qt runs on macOS in exported apps only: the vvvv editor runs on Windows. An exported console
 app opens its own Qt window, drawn with Metal. `VL.Qt.Stride` and `VL.Qt.Audio` stay Windows only; the plain `Video`
@@ -28,17 +28,7 @@ scripts and the zip off.
 
 ## Building the macOS runtime from source
 
-On a Mac with the Xcode command line tools, CMake and Ninja (`brew install cmake ninja`):
-
-```bash
-tools/setup-qt.sh          # Qt 6.12 for macOS into ~/Qt (universal install)
-tools/build-native.sh      # libvlqt.dylib into runtimes/osx-arm64/native
-tools/deploy-mac.sh        # Qt bundle next to it
-```
-
-`deploy-mac.sh` copies the Qt frameworks flat (`native/QtCore`, no `.framework` folders and no symlinks, which NuGet
-and the exporter would not keep), thins every binary to arm64, gives each one a single `@loader_path` LC_RPATH and an
-ad-hoc signature (`codesign -s -`), which Apple Silicon needs after the load commands changed.
+The release package does not contain `osx-arm64` yet. Build it on a Mac: [macOS for contributors](contributing/macos.md).
 
 ## What macOS does differently
 
@@ -52,5 +42,4 @@ ad-hoc signature (`codesign -s -`), which Apple Silicon needs after the load com
 - Window pins: fullscreen (Spaces), borderless, positions near the menu bar.
 - Live window resize: Cocoa runs a nested run loop while a window is dragged, so frames may stall.
 - Cmd+Q in an export that something else keeps alive.
-- License check of the bundle (`check-licenses.sh` knows only Linux names; `deploy-mac.sh` checks a deny list).
 - `osx-arm64` in `build.yml` and in the package.

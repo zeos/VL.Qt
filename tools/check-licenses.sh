@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Verifies that the Linux runtime bundle contains only LGPL-compatible Qt parts (whitelist; unknown => fail).
-# Linux counterpart of check-licenses.ps1 (same module lists, .so instead of .dll). Called by deploy-linux.sh.
-# Usage: tools/check-licenses.sh [--rid linux-x64|linux-arm64 | --path <native dir>] [--skip-docs]
-# Without --rid/--path every runtimes/linux-*/native is checked. Exit code 1 on any violation.
+# Verifies that the Linux or macOS runtime bundle contains only LGPL-compatible Qt parts (whitelist; unknown => fail).
+# Linux/macOS counterpart of check-licenses.ps1 (same module lists, .so/.dylib instead of .dll). Called by
+# deploy-linux.sh and deploy-mac.sh. A bundle with libvlqt.dylib is checked with the macOS names: flat Qt framework
+# binaries (QtCore), lib*.dylib (deploy-mac.sh).
+# Usage: tools/check-licenses.sh [--rid linux-x64|linux-arm64|osx-arm64 | --path <native dir>] [--skip-docs]
+# Without --rid/--path every runtimes/linux-*/native and runtimes/osx-*/native is checked. Exit code 1 on any violation.
+# Runs with the bash 3.2 of macOS.
 set -euo pipefail
 
 RID=''
@@ -26,14 +29,14 @@ qt_allowed=' Core Gui Network OpenGL Qml QmlMeta QmlModels QmlWorkerScript QmlCo
   ShaderTools Svg Concurrent Multimedia MultimediaQuick
   DBus XcbQpa WaylandClient WlShellIntegration EglFSDeviceIntegration EglFsKmsSupport EglFsKmsGbmSupport '
 # Known GPL-only/commercial modules: listed only to give a precise message (everything not whitelisted fails anyway).
-qt_denied='^libQt6(Quick3D[A-Za-z]*|Charts[A-Za-z]*|DataVisualization[A-Za-z]*|Graphs[A-Za-z]*|QuickTimeline[A-Za-z]*|VirtualKeyboard[A-Za-z]*|Mqtt|Coap|Opcua[A-Za-z]*|WaylandCompositor[A-Za-z]*)\.so'
+qt_denied='^(libQt6|Qt)(Quick3D[A-Za-z]*|Charts[A-Za-z]*|DataVisualization[A-Za-z]*|Graphs[A-Za-z]*|QuickTimeline[A-Za-z]*|VirtualKeyboard[A-Za-z]*|Mqtt|Coap|Opcua[A-Za-z]*|WaylandCompositor[A-Za-z]*)(\.so|$)'
 # Qt Multimedia's dlopen stubs for OpenSSL/VA-API (part of Qt Multimedia, LGPL-3.0).
 qt_stub='^libQt6FFmpegStub-(crypto|ssl|va|va-drm|va-x11)\.so\.[0-9]+$'
 # ICU shipped with Qt's Linux binaries (Qt6Core NEEDED): Unicode License, permissive.
 icu='^libicu(data|i18n|uc)\.so\.[0-9]+$'
 # FFmpeg of Qt Multimedia: LGPL-2.1-or-later only, must carry the license string and no --enable-gpl/--enable-nonfree.
-ffmpeg='^lib(avcodec|avformat|avutil|swresample|swscale)\.so\.[0-9]+$'
-other_allowed=' libvlqt.so '
+ffmpeg='^lib(avcodec|avformat|avutil|swresample|swscale)(\.so\.[0-9]+|\.[0-9]+\.dylib)$'
+other_allowed=' libvlqt.so libvlqt.dylib '
 # Plugin dirs (relative to native/plugins) and QML modules (relative to native/qml).
 plugin_dirs=' platforms imageformats iconengines generic tls networkinformation qmltooling multimedia
   xcbglintegrations egldeviceintegrations platforminputcontexts
@@ -49,17 +52,24 @@ in_list() { case "$2" in *[[:space:]]"$1"[[:space:]]*) return 0 ;; *) return 1 ;
 
 if [ -n "$NATIVE" ]; then natives=("$NATIVE")
 elif [ -n "$RID" ]; then natives=("$ROOT/runtimes/$RID/native")
-else natives=(); for d in "$ROOT"/runtimes/linux-*/native; do [ -d "$d" ] && natives+=("$d"); done
+else natives=(); for d in "$ROOT"/runtimes/linux-*/native "$ROOT"/runtimes/osx-*/native; do [ -d "$d" ] && natives+=("$d"); done
 fi
-[ "${#natives[@]}" -gt 0 ] || { echo "No runtimes/linux-*/native directory found" >&2; exit 1; }
+[ "${#natives[@]}" -gt 0 ] || { echo "No runtimes/linux-*/native or runtimes/osx-*/native directory found" >&2; exit 1; }
 
 for n in "${natives[@]}"; do
     [ -d "$n" ] || { fail "missing $n"; continue; }
     n="$(cd "$n" && pwd)"
+    mac=0; [ -f "$n/libvlqt.dylib" ] && mac=1
     echo "Checking $n"
     while read -r f; do
         rel="${f#"$n"/}"; name="${rel##*/}"; dir="${rel%/*}"; [ "$dir" = "$rel" ] && dir=''
-        if [[ "$name" =~ ^libQt6 ]]; then
+        if [ "$mac" = 1 ] && [ -z "$dir" ] && [[ "$name" =~ ^Qt([A-Za-z0-9]+)$ ]]; then
+            module="${BASH_REMATCH[1]}"
+            if [[ "$name" =~ $qt_denied ]]; then fail "$rel : GPL-only/commercial Qt module"
+            elif in_list "$module" "$qt_allowed"; then :
+            else fail "$rel : Qt module not on the whitelist"
+            fi
+        elif [[ "$name" =~ ^libQt6 ]]; then
             if [ -n "$dir" ]; then fail "$rel : Qt library outside the native root"
             elif [[ "$name" =~ $qt_denied ]]; then fail "$rel : GPL-only/commercial Qt module"
             elif [[ "$name" =~ $qt_stub ]]; then :
@@ -78,13 +88,15 @@ for n in "${natives[@]}"; do
             in_list "${dir#qml/}" "$qml_modules" || fail "$rel : QML module '${dir#qml/}' not on the whitelist"
         else fail "$rel : library in unexpected location"
         fi
-    done < <(find "$n" \( -type f -o -type l \) -name '*.so*' | sort)
+    done < <(if [ "$mac" = 1 ]; then
+            find "$n" \( -type f -o -type l \) -name '*.dylib'; find "$n" -maxdepth 1 -type f -name 'Qt*' ! -name '*.*'
+        else find "$n" \( -type f -o -type l \) -name '*.so*'; fi | sort)
     # Module folders without a library (qmldir only) are checked too.
     while read -r q; do
         mod="${q#"$n"/qml/}"; mod="${mod%/qmldir}"
         in_list "$mod" "$qml_modules" || fail "qml/$mod : QML module not on the whitelist"
     done < <(find "$n/qml" -name qmldir 2>/dev/null)
-    [ -f "$n/libvlqt.so" ] || fail 'libvlqt.so missing'
+    [ -f "$n/libvlqt.so" ] || [ -f "$n/libvlqt.dylib" ] || fail 'libvlqt.so / libvlqt.dylib missing'
 done
 if [ "$SKIP_DOCS" = 0 ]; then
     for d in $required_docs; do [ -f "$ROOT/$d" ] || fail "missing license file: $d"; done
