@@ -124,14 +124,18 @@ for f in $(machos | sort -u); do
     for dep in $(deps "$f" | grep '^@rpath/.*\.framework/' || true); do
         args+=(-change "$dep" "@rpath/$(flat "$dep")")
     done
-    for rp in $(otool -l "$f" | awk '/cmd LC_RPATH/ {getline; getline; print $2}'); do
-        args+=(-delete_rpath "$rp")
-    done
     depth="$(awk -F/ '{print NF-1}' <<<"$rel")"
-    rp='@loader_path'
-    i=0; while [ "$i" -lt "$depth" ]; do rp="$rp/.."; i=$((i + 1)); done
-    args+=(-add_rpath "$rp")
-    install_name_tool "${args[@]}" "$f" 2>/dev/null
+    want='@loader_path'
+    i=0; while [ "$i" -lt "$depth" ]; do want="$want/.."; i=$((i + 1)); done
+    # install_name_tool refuses -delete_rpath and -add_rpath of the same path in one call: keep the wanted one if present
+    # (libvlqt.dylib has it from the build, every file has it after an earlier run) and delete only the others.
+    have=0
+    for rp in $(otool -l "$f" | awk '/cmd LC_RPATH/ {getline; getline; print $2}'); do
+        if [ "$rp" = "$want" ]; then have=1; else args+=(-delete_rpath "$rp"); fi
+    done
+    [ "$have" = 1 ] || args+=(-add_rpath "$want")
+    # Qt's binaries are linked with header room for new load commands; a failure here names the file.
+    [ "${#args[@]}" = 0 ] || install_name_tool "${args[@]}" "$f" || fail "install_name_tool failed: $rel"
     codesign --force --sign - "$f" >/dev/null 2>&1 || fail "codesign failed: $rel"
     count=$((count + 1))
 done
