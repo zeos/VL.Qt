@@ -35,6 +35,7 @@ The release package does not contain `osx-arm64` yet. Build it on a Mac: [macOS 
 - **Main thread.** AppKit works only on the main thread of the process. A console export runs vvvv's main loop there,
   so QtNative creates Qt on it. QtNative logs an error when it starts on another thread with the cocoa platform.
 - **Paths** are compared case-insensitively, as APFS does by default.
+- **Keyboard focus.** The built-in Button, CheckBox, Switch and Slider take the focus on a click as on Windows, unlike native Mac controls. Controls in your own QML files keep the macOS default (focus by Tab only).
 
 ## Open points
 
