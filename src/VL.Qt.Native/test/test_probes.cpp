@@ -26,12 +26,6 @@
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <rhi/qrhi.h>
-#ifdef Q_OS_MACOS
-#include <QtCore/QCoreApplication>
-#include <QtCore/QElapsedTimer>
-#include <objc/message.h>
-#include <objc/runtime.h>
-#endif
 #ifdef Q_OS_LINUX
 #include <QtGui/QGuiApplication>
 #include <QtGui/QOpenGLContext>
@@ -96,65 +90,6 @@ bool glxCoversWindow(QOpenGLContext* ctx, QQuickWindow* window)
 }
 #endif
 
-#ifdef Q_OS_MACOS
-// TODO: diagnosis of the screen-sized windows after FullscreenTest on macOS; remove once the cause is fixed.
-// Qt and AppKit state of a window at its first grab: window states, geometry, and the NSWindow's style mask
-// (NSWindowStyleMaskFullScreen = 1 << 14), frame, collection behavior, tabbing mode and tab count.
-void logMacWindowOnce(QQuickWindow* window)
-{
-    if (window->property("vlqtGrabLogged").toBool())
-        return;
-    window->setProperty("vlqtGrabLogged", true);
-    struct Rect { double x, y, w, h; };
-    using IdFn = id (*)(id, SEL);
-    using UIntFn = unsigned long (*)(id, SEL);
-    using LongFn = long (*)(id, SEL);
-    using RectFn = Rect (*)(id, SEL);
-    using BoolFn = signed char (*)(id, SEL);
-    id view = reinterpret_cast<id>(window->winId());
-    id ns = view ? reinterpret_cast<IdFn>(objc_msgSend)(view, sel_registerName("window")) : nullptr;
-    const QRect g = window->geometry(), f = window->frameGeometry();
-    QString native = QStringLiteral("no NSWindow");
-    if (ns) {
-        const unsigned long mask = reinterpret_cast<UIntFn>(objc_msgSend)(ns, sel_registerName("styleMask"));
-        const Rect r = reinterpret_cast<RectFn>(objc_msgSend)(ns, sel_registerName("frame"));
-        const unsigned long behavior = reinterpret_cast<UIntFn>(objc_msgSend)(ns, sel_registerName("collectionBehavior"));
-        const long tabbing = reinterpret_cast<LongFn>(objc_msgSend)(ns, sel_registerName("tabbingMode"));
-        id tabs = reinterpret_cast<IdFn>(objc_msgSend)(ns, sel_registerName("tabbedWindows"));
-        const unsigned long tabCount = tabs ? reinterpret_cast<UIntFn>(objc_msgSend)(tabs, sel_registerName("count")) : 0;
-        const signed char autoTabs = reinterpret_cast<BoolFn>(objc_msgSend)(
-            reinterpret_cast<id>(objc_getClass("NSWindow")), sel_registerName("allowsAutomaticWindowTabbing"));
-        native = QStringLiteral("NSWindow styleMask 0x%1 (fullscreen %2), frame %3,%4 %5 x %6, collectionBehavior 0x%7, "
-                                "tabbingMode %8, tabbedWindows %9, allowsAutomaticWindowTabbing %10")
-                     .arg(mask, 0, 16).arg((mask & (1ul << 14)) ? 1 : 0)
-                     .arg(r.x).arg(r.y).arg(r.w).arg(r.h).arg(behavior, 0, 16).arg(tabbing).arg(tabCount).arg(int(autoTabs));
-    }
-    qCWarning(lcGrab, "first grab of \"%s\": states 0x%x, visibility %d, geometry %d,%d %d x %d, frame %d,%d %d x %d, %s",
-        qPrintable(window->title()), unsigned(window->windowStates().toInt()), int(window->visibility()), g.x(), g.y(),
-        g.width(), g.height(), f.x(), f.y(), f.width(), f.height(), qPrintable(native));
-
-    // Every NSWindow the app still has: a window of an earlier test that AppKit keeps (fullscreen, not released) shows here.
-    using IdxFn = id (*)(id, SEL, unsigned long);
-    using CStrFn = const char* (*)(id, SEL);
-    id app = reinterpret_cast<IdFn>(objc_msgSend)(reinterpret_cast<id>(objc_getClass("NSApplication")), sel_registerName("sharedApplication"));
-    id all = app ? reinterpret_cast<IdFn>(objc_msgSend)(app, sel_registerName("windows")) : nullptr;
-    const unsigned long n = all ? reinterpret_cast<UIntFn>(objc_msgSend)(all, sel_registerName("count")) : 0;
-    for (unsigned long i = 0; i < n; ++i) {
-        id wi = reinterpret_cast<IdxFn>(objc_msgSend)(all, sel_registerName("objectAtIndex:"), i);
-        id t = reinterpret_cast<IdFn>(objc_msgSend)(wi, sel_registerName("title"));
-        const char* title = t ? reinterpret_cast<CStrFn>(objc_msgSend)(t, sel_registerName("UTF8String")) : "";
-        const unsigned long mask = reinterpret_cast<UIntFn>(objc_msgSend)(wi, sel_registerName("styleMask"));
-        const signed char visible = reinterpret_cast<BoolFn>(objc_msgSend)(wi, sel_registerName("isVisible"));
-        const signed char onSpace = reinterpret_cast<BoolFn>(objc_msgSend)(wi, sel_registerName("isOnActiveSpace"));
-        const long number = reinterpret_cast<LongFn>(objc_msgSend)(wi, sel_registerName("windowNumber"));
-        const Rect r = reinterpret_cast<RectFn>(objc_msgSend)(wi, sel_registerName("frame"));
-        qCWarning(lcGrab, "  NSApp window %lu/%lu #%ld \"%s\"%s: fullscreen %d, visible %d, on active space %d, frame %g,%g %g x %g",
-            i + 1, n, number, title ? title : "", wi == ns ? " (this)" : "", (mask & (1ul << 14)) ? 1 : 0, int(visible),
-            int(onSpace), r.x, r.y, r.w, r.h);
-    }
-}
-#endif
-
 } // namespace
 
 extern "C" {
@@ -167,39 +102,21 @@ VLQT_API int vlqt_test_window_grab(vlqt_scene* p, const char* pngPath)
 #ifdef Q_OS_LINUX
         QOpenGLContext* glx = refreshOffscreenGlx(window);
 #endif
-#ifdef Q_OS_MACOS
-        logMacWindowOnce(window);
-#endif
-        const auto grab = [&] {
+        {
             // The frame of grabWindow ends without afterFrameEnd (QSGGuiThreadRenderLoop::grab).
             vlqt::device::ContextLock lock;
             img = window->grabWindow();
             vlqt::device::releaseFrameLocks();
-        };
-        grab();
+        }
+        // A grab of another size than the window's makes every pixel check of a scenario miss; say why.
         const QSize expected = window->size() * window->effectiveDevicePixelRatio();
-        const auto sizes = [&] {
-            QRhiSwapChain* sc = window->swapChain(); // surfacePixelSize is not const
-            return QStringLiteral("window %1 x %2 DIP, dpr %3, grab %4 x %5 px, swap chain %6 x %7 px, surface %8 x %9 px")
-                .arg(window->width()).arg(window->height()).arg(window->effectiveDevicePixelRatio())
-                .arg(img.width()).arg(img.height())
-                .arg(sc ? sc->currentPixelSize().width() : -1).arg(sc ? sc->currentPixelSize().height() : -1)
-                .arg(sc ? sc->surfacePixelSize().width() : -1).arg(sc ? sc->surfacePixelSize().height() : -1);
-        };
         if (!img.isNull() && img.size() != expected) {
-            qCWarning(lcGrab, "grab %s: image is not window size x dpr (%d x %d px): %s", pngPath, expected.width(),
-                expected.height(), qPrintable(sizes()));
-#ifdef Q_OS_MACOS
-            // TODO: diagnosis of the stale Metal layer size on macOS; remove once the cause is fixed.
-            QElapsedTimer t;
-            t.start();
-            while (img.size() != expected && t.elapsed() < 2000) {
-                QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-                grab();
-            }
-            qCWarning(lcGrab, "grab %s: after %lld ms of events %s: %s", pngPath, qint64(t.elapsed()),
-                img.size() == expected ? "the size matches" : "still stale", qPrintable(sizes()));
-#endif
+            QRhiSwapChain* sc = window->swapChain(); // surfacePixelSize is not const
+            qCWarning(lcGrab, "grab %s: %d x %d px, not window size x dpr (%d x %d DIP x %g = %d x %d px); swap chain %d x %d px, surface %d x %d px",
+                pngPath, img.width(), img.height(), window->width(), window->height(), window->effectiveDevicePixelRatio(),
+                expected.width(), expected.height(), sc ? sc->currentPixelSize().width() : -1,
+                sc ? sc->currentPixelSize().height() : -1, sc ? sc->surfacePixelSize().width() : -1,
+                sc ? sc->surfacePixelSize().height() : -1);
         }
 #ifdef Q_OS_LINUX
         if (glx && !glxCoversWindow(glx, window)) {

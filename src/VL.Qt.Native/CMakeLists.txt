@@ -362,8 +362,6 @@ if(APPLE)
         LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/vlqt.exp")
     target_link_options(vlqt PRIVATE
         "LINKER:-exported_symbols_list,${CMAKE_CURRENT_SOURCE_DIR}/vlqt.exp")
-    # Objective-C runtime (objc_msgSend) for the NSWindow state in test/test_probes.cpp; /usr/lib/libobjc.A.dylib.
-    target_link_libraries(vlqt PRIVATE objc)
 elseif(NOT WIN32)
     # Export only the VLQT_API functions (vlqt.h); the version script also hides template instantiations that
     # inherit default visibility from libstdc++/Qt headers.
