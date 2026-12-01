@@ -49,7 +49,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.*" />
     <PackageReference Include="NUnit" Version="4.*" />
     <PackageReference Include="NUnit3TestAdapter" Version="5.*" />
-    <!-- Program.Main with --nunit: the run with Qt on the main thread (macOS, tools/test-mac.sh). -->
+    <!-- Program.Main with the nunit switch: the run with Qt on the main thread (macOS, tools/test-mac.sh). -->
     <PackageReference Include="NUnitLite" Version="4.*" />
   </ItemGroup>
 
