@@ -1,0 +1,2 @@
+# macOS export list of libvlqt.dylib (ld64 -exported_symbols_list): only the C ABI of vlqt.h. Counterpart of vlqt.map.
+_vlqt_*

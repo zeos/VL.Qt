@@ -17,7 +17,7 @@
 #ifdef Q_OS_WIN
 #include "../device/render_thread.h"
 #include "test_device.h"
-#else
+#elif defined(Q_OS_LINUX)
 #include "offscreen/offscreen_glx.h"
 #endif
 
@@ -26,7 +26,7 @@
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <rhi/qrhi.h>
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
 #include <QtGui/QGuiApplication>
 #include <QtGui/QOpenGLContext>
 #include <QtGui/QOpenGLFunctions>
@@ -51,7 +51,7 @@ namespace {
 
 Q_LOGGING_CATEGORY(lcGrab, "vlqt.grab")
 
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
 // On Qt's offscreen platform with OpenGL, Mesa's software winsys can keep an old size of the window's default
 // framebuffer (offscreen_glx.h), so a grab would read only part of the frame. Before a grab, make the window's context
 // current (Qt sizes its X window to the window) and invalidate the drawable, so the grab's frame takes the window's size.
@@ -99,7 +99,7 @@ VLQT_API int vlqt_test_window_grab(vlqt_scene* p, const char* pngPath)
     return withWindow(p, "vlqt_test_window_grab", VLQT_ERR_UNSUPPORTED, [&](SceneHandle& h) -> int {
         QQuickWindow* window = h.window.get();
         QImage img;
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
         QOpenGLContext* glx = refreshOffscreenGlx(window);
 #endif
         {
@@ -108,7 +108,7 @@ VLQT_API int vlqt_test_window_grab(vlqt_scene* p, const char* pngPath)
             img = window->grabWindow();
             vlqt::device::releaseFrameLocks();
         }
-#ifndef Q_OS_WIN
+#ifdef Q_OS_LINUX
         if (glx && !glxCoversWindow(glx, window)) {
             int w3, h3;
             vlqt::glx::currentDrawableSize(&w3, &h3);

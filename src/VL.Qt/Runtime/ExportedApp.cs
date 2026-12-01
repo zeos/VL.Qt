@@ -62,7 +62,7 @@ namespace VL.Qt
 
         /// <summary>
         /// Called per app host by Initialization.Configure. In the exported console host (once per process): signal handlers
-        /// and, on Linux, the _exit after the regular end, with or without a Renderer. Editor and WinForms host: nothing.
+        /// and, on Linux and macOS, the _exit after the regular end, with or without a Renderer. Editor and WinForms host: nothing.
         /// </summary>
         public static void Attach(AppHost appHost)
         {
@@ -77,9 +77,9 @@ namespace VL.Qt
                 s_logger = appHost.LoggerFactory?.CreateLogger(typeof(ExportedApp));
             }
             appHost.OnExit.Subscribe(_ => s_ended = true);
-            if (OperatingSystem.IsLinux())
+            if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
                 AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
-            if (OperatingSystem.IsLinux() || OperatingSystem.IsWindows())
+            if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS() || OperatingSystem.IsWindows())
             {
                 s_sigTerm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, OnSignal);
                 s_sigInt = PosixSignalRegistration.Create(PosixSignal.SIGINT, OnSignal);

@@ -20,6 +20,7 @@
       <_VLQtPackageFile Include="$(_VLQtPackageQtDir)win-arm64\**\*" Condition="'$(_VLQtPackageRid)' == ''" Rid="win-arm64" />
       <_VLQtPackageFile Include="$(_VLQtPackageQtDir)linux-x64\**\*" Condition="'$(_VLQtPackageRid)' == ''" Rid="linux-x64" />
       <_VLQtPackageFile Include="$(_VLQtPackageQtDir)linux-arm64\**\*" Condition="'$(_VLQtPackageRid)' == ''" Rid="linux-arm64" />
+      <_VLQtPackageFile Include="$(_VLQtPackageQtDir)osx-arm64\**\*" Condition="'$(_VLQtPackageRid)' == ''" Rid="osx-arm64" />
       <None Include="@(_VLQtPackageFile)">
         <Link>runtimes\%(_VLQtPackageFile.Rid)\native\%(_VLQtPackageFile.RecursiveDir)%(_VLQtPackageFile.Filename)%(_VLQtPackageFile.Extension)</Link>
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -32,5 +33,7 @@
   </Target>
 
   <Import Project="$(MSBuildThisFileDirectory)VL.Qt.Shaders.targets" />
+  <!-- macOS exports: setup.sh, "Start <App>.command" and a zip that keeps the executable bits. -->
+  <Import Project="$(MSBuildThisFileDirectory)VL.Qt.MacStart.targets" />
 
 </Project>

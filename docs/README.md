@@ -13,6 +13,7 @@ For vvvv users. The user pages carry a contributor note only as a closing "for c
 | [help-patches.md](help-patches.md) | The help patches in `help/Qt/`, grouped by topic. |
 | [export.md](export.md) | Exporting a standalone app with vvvvc and what the export bundles. |
 | [linux.md](linux.md) | Exporting for Linux, running the result (WSL or native), fonts, building the Linux runtime from source. |
+| [macos.md](macos.md) | Work in progress: exporting for macOS (Apple Silicon), building the macOS runtime from source, open points. |
 | [coordinates.md](coordinates.md) | The `Space` pin (origin and unit of all lengths) and the layout with `Row` and `Column`. |
 | [text.md](text.md) | `Text`: the pins of one-style text and `Render Type` (`DistanceField`, `Curve`, `Native`): when to use which. |
 | [shapes.md](shapes.md) | `Line`, `Polyline` and `Polygon`: pins, geometry space, stroke and fill defaults (like Skia), dash and trim, limits (cost of changing points). |

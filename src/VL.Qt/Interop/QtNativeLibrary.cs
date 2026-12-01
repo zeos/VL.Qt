@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace VL.Qt.Interop
 {
     /// <summary>
-    /// Finds and loads QtNative (vlqt.dll / libvlqt.so) and makes the P/Invokes of <see cref="Native"/> resolve to it.
+    /// Finds and loads QtNative (vlqt.dll / libvlqt.so / libvlqt.dylib) and makes the P/Invokes of <see cref="Native"/> resolve to it.
     /// The static constructor does the work once; <see cref="EnsureLoaded"/> forces it.
     /// </summary>
     internal static class QtNativeLibrary
@@ -19,8 +19,10 @@ namespace VL.Qt.Interop
         /// <summary>Handle of the loaded vlqt.dll / libvlqt.so, for the DllImport resolver of the test support.</summary>
         public static readonly IntPtr Handle;
 
-        /// <summary>File name of QtNative: vlqt.dll (Windows) or libvlqt.so (Linux).</summary>
-        private static readonly string s_fileName = OperatingSystem.IsWindows() ? "vlqt.dll" : "libvlqt.so";
+        /// <summary>File name of QtNative: vlqt.dll (Windows), libvlqt.dylib (macOS) or libvlqt.so (Linux).</summary>
+        private static readonly string s_fileName = OperatingSystem.IsWindows() ? "vlqt.dll"
+            : OperatingSystem.IsMacOS() ? "libvlqt.dylib"
+            : "libvlqt.so";
 
         static QtNativeLibrary()
         {
@@ -31,7 +33,8 @@ namespace VL.Qt.Interop
                 // Process-local PATH prepend instead of SetDefaultDllDirectories, which would drop PATH
                 // from the DLL search of the whole process (other vvvv packages rely on it).
                 // QML plugins in qml/** need this to find Qt6Quick*.dll in Directory.
-                // Linux: libvlqt.so finds Qt via its RUNPATH ($ORIGIN, L2b/L3b); PATH plays no role there.
+                // Linux: libvlqt.so finds Qt via its RUNPATH ($ORIGIN, L2b/L3b); macOS: libvlqt.dylib via its LC_RPATH
+                // (@loader_path, tools/deploy-mac.sh). PATH plays no role there.
                 var path = Environment.GetEnvironmentVariable("PATH") ?? "";
                 if (!path.StartsWith(Directory + ";", StringComparison.OrdinalIgnoreCase))
                     Environment.SetEnvironmentVariable("PATH", Directory + ";" + path);
@@ -49,6 +52,7 @@ namespace VL.Qt.Interop
         {
             var os = OperatingSystem.IsWindows() ? "win"
                 : OperatingSystem.IsLinux() ? "linux"
+                : OperatingSystem.IsMacOS() ? "osx"
                 : throw new PlatformNotSupportedException($"VL.Qt: unsupported OS {RuntimeInformation.OSDescription}");
             var arch = RuntimeInformation.ProcessArchitecture switch
             {

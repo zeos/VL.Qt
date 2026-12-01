@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# Builds QtNative as libvlqt.so into runtimes/<rid>/native (Linux counterpart of tools/build-native.ps1).
-# Usage: tools/build-native.sh [--rid linux-x64|linux-arm64] [--qt-dir ~/Qt/6.12.0/<gcc_64|gcc_arm64>] [--build-dir build/<rid>] [--clean]
+# Builds QtNative as libvlqt.so (Linux) or libvlqt.dylib (macOS) into runtimes/<rid>/native (counterpart of
+# tools/build-native.ps1).
+# Usage: tools/build-native.sh [--rid linux-x64|linux-arm64|osx-arm64] [--qt-dir ~/Qt/6.12.0/<gcc_64|gcc_arm64|macos>] [--build-dir build/<rid>] [--clean]
 #                              [--sanitize asan|tsan]
 # Configures CMake directly (same settings as the dev-linux-<arch> presets). Qt root: $VLQT_QT_ROOT or ~/Qt.
 # --sanitize: QtNative with ASan/TSan (RelWithDebInfo, presets linux-<arch>-asan/-tsan) into build/<rid>-<san>/native,
 #   runtimes/ stays untouched (only libvlqt.so, no Qt deploy; tools/test-linux.sh --sanitize swaps it into a copy).
-# Checks afterwards: only vlqt_* symbols exported (nm -D), RUNPATH starts with $ORIGIN (readelf -d).
-# Qt deploy next to the .so: tools/deploy-linux.sh (run again after every build, the link resets RUNPATH).
+# Checks afterwards: only vlqt_* symbols exported (nm -D / nm -gU), RUNPATH starts with $ORIGIN (readelf -d) or the
+# LC_RPATH has @loader_path (otool -l).
+# Qt deploy next to the library: tools/deploy-linux.sh or tools/deploy-mac.sh (run again after every build).
 set -euo pipefail
 
 QT_VERSION='6.12.0'
-# Default RID from the host architecture (x86_64 -> linux-x64, aarch64 -> linux-arm64).
-case "$(uname -m)" in aarch64|arm64) RID='linux-arm64' ;; *) RID='linux-x64' ;; esac
+# Default RID from the host (x86_64 -> linux-x64, aarch64 -> linux-arm64; macOS -> osx-arm64).
+case "$(uname -s)/$(uname -m)" in Darwin/*) RID='osx-arm64' ;; */aarch64|*/arm64) RID='linux-arm64' ;; *) RID='linux-x64' ;; esac
 QT_DIR=''
 BUILD_DIR=''
 CLEAN=0
@@ -31,8 +33,11 @@ done
 case "$RID" in
     linux-x64) QT_SUB='gcc_64' ;;
     linux-arm64) QT_SUB='gcc_arm64' ;;
-    *) echo "unsupported rid: $RID (supported: linux-x64, linux-arm64)" >&2; exit 2 ;;
+    osx-arm64) QT_SUB='macos' ;;
+    *) echo "unsupported rid: $RID (supported: linux-x64, linux-arm64, osx-arm64)" >&2; exit 2 ;;
 esac
+MAC=0; case "$RID" in osx-*) MAC=1 ;; esac
+[ "$MAC" = 0 ] || [ -z "$SANITIZE" ] || { echo "--sanitize is Linux only" >&2; exit 2; }
 
 case "$SANITIZE" in
     '') SAN_FLAG=''; BUILD_TYPE='Release' ;;
@@ -57,14 +62,40 @@ fi
 
 fail() { echo "$1" >&2; exit 1; }
 [ -f "$QT_DIR/lib/cmake/Qt6/Qt6Config.cmake" ] || fail "Qt not found in $QT_DIR (run tools/setup-qt.sh)"
-for t in cmake ninja nm readelf; do
-    command -v "$t" >/dev/null || fail "$t not found (run tools/setup-wsl.sh)"
-done
+if [ "$MAC" = 1 ]; then
+    for t in cmake ninja nm otool; do
+        command -v "$t" >/dev/null || fail "$t not found (Xcode command line tools; brew install cmake ninja)"
+    done
+    # Qt's install is universal; build the architecture of the RID only.
+    MAC_ARGS=(-DCMAKE_OSX_ARCHITECTURES=arm64)
+else
+    for t in cmake ninja nm readelf; do
+        command -v "$t" >/dev/null || fail "$t not found (run tools/setup-wsl.sh)"
+    done
+    MAC_ARGS=()
+fi
 
 [ "$CLEAN" = 0 ] || rm -rf "$BUILD_DIR"
 cmake -S "$SRC" -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
-    -DCMAKE_PREFIX_PATH="$QT_DIR" -DVLQT_RID="$RID" -DVLQT_OUT_DIR="$OUT_DIR" "${SAN_ARGS[@]}"
+    -DCMAKE_PREFIX_PATH="$QT_DIR" -DVLQT_RID="$RID" -DVLQT_OUT_DIR="$OUT_DIR" "${SAN_ARGS[@]}" "${MAC_ARGS[@]}"
 cmake --build "$BUILD_DIR"
+
+if [ "$MAC" = 1 ]; then
+    LIB="$OUT_DIR/libvlqt.dylib"
+    [ -f "$LIB" ] || fail "build produced no $LIB"
+    # Exported (defined, external) symbols must all be part of the C ABI in vlqt.h (Mach-O names carry a leading _).
+    foreign="$(nm -gU "$LIB" | awk '{print $NF}' | grep -v '^_vlqt_' || true)"
+    [ -z "$foreign" ] || fail "unexpected exports in $LIB:"$'\n'"$foreign"
+    count="$(nm -gU "$LIB" | grep -c ' _vlqt_' || true)"
+    rpaths="$(otool -l "$LIB" | awk '/cmd LC_RPATH/ {getline; getline; print $2}' | paste -sd ' ' -)"
+    # The build tree may add Qt's lib dir after it; tools/deploy-mac.sh removes every LC_RPATH outside the bundle.
+    case " $rpaths " in
+        *' @loader_path '*) ;;
+        *) fail "LC_RPATH of $LIB has no @loader_path: '$rpaths'" ;;
+    esac
+    echo "Built $LIB ($count vlqt_* exports, LC_RPATH $rpaths)"
+    exit 0
+fi
 
 SO="$OUT_DIR/libvlqt.so"
 [ -f "$SO" ] || fail "build produced no $SO"
