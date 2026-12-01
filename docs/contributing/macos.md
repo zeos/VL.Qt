@@ -39,6 +39,13 @@ each one a single `@loader_path` LC_RPATH and signs it ad hoc. `--clean` removes
 |---|---|---|
 | The SmokeTest on Qt's offscreen platform crashes in the first grab (`QRhi::beginFrame`, Metal) | the offscreen platform has no Metal swap chain | cocoa (the default of `test-mac.sh`) |
 | `qmlimportscanner` prints `deploy.qml:7: Expected token 'numeric literal'` | `qml/deploy.qml` has imports and no root object | none needed: the scan result is complete |
+| A test window that another one covers completely gets no frames | macOS does not render an occluded window | open the windows of one scenario side by side (`PumpTest`) |
+
+Writing scenarios that also hold on a Mac: the Retina screen runs them at a device pixel ratio of 2, so pixel checks
+read the grab in device pixels (`Pixels.Px` scales), and lengths that count in pixels (pyramid steps, line widths)
+need the ratio. Font metrics differ from Windows: a check that needs text to wrap or overflow uses a width with room
+to spare. `QT_SCALE_FACTOR=0.5` runs a scenario at ratio 1 on a Retina Mac, which tells a test assumption from a
+rendering problem.
 
 ## Lessons from VL.Skia.Renderer.CrossPlatform
 
@@ -50,5 +57,5 @@ The Skia renderer runs on macOS in vvvv exports already; what it had to solve, a
 | Live resize, moving a window, menus | AppKit runs its own loop until the mouse is released; frames keep running through a CFRunLoop timer in the common modes (`ModalLoop.cs`) | open: frames probably stall while a window is dragged; check on a Mac, then port the approach |
 | Cmd+Q | app delegate cancels `terminate:` and lets go of VL's keep-alives (`AppQuit.cs`) | open: Qt's own menu has Quit; it must reach `ExportedApp.Exit` (same keep-alive release) |
 | Export packaging | `setup.sh`, `Start <App>.command`, zip with Unix modes | ported (`VL.Qt.MacStart.targets`) |
-| Retina | backing scale factor as VL's DIP factor | Qt scales windows by the device pixel ratio itself; check pin values in DIP on a Mac |
+| Retina | backing scale factor as VL's DIP factor | Qt scales windows by the device pixel ratio itself; the SmokeTest passes at ratio 2 |
 | Fonts | Windows fonts are missing; ship font files with the export | the same; Qt's default font on macOS is the system font |
